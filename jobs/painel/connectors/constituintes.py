@@ -49,12 +49,12 @@ class ErroSecBloqueada(RuntimeError):
     pass
 
 
-def _get_sec(url, timeout=60):
+def _get_sec(url, timeout=60, tentativas=5):
     if _FALHAS_SEC[0] >= _LIMITE_FALHAS_SEC:
         raise ErroSecBloqueada("SEC bloqueada nesta rodada (403/429 "
                                "persistente); EDGAR fica n/d sinalizado")
     ultimo = None
-    for tentativa in range(5):
+    for tentativa in range(tentativas):
         with _TRAVA_SEC:
             espera = 0.35 - (time.monotonic() - _ULTIMA_SEC[0])
             if espera > 0:
@@ -152,17 +152,70 @@ def _companyfacts(cik):
 
     Uma chamada por CIK em vez de uma por conceito: a SEC limita por
     IP e os runners compartilham egress — menos chamadas, menos 403.
+    Se o host de API bloquear (403 persistente), cai para o bulk
+    oficial da SEC (companyfacts.zip via Archives, um download por
+    rodada) — mesma fonte, rota de volume.
     """
     if cik in _FACTS_CACHE:
         return _FACTS_CACHE[cik]
-    r = _get_sec(URL_FACTS.format(cik=cik))
-    if r.status_code == 404:
-        _FACTS_CACHE[cik] = {}
-        return {}
-    r.raise_for_status()
-    fatos = r.json().get("facts") or {}
+    try:
+        # 2 tentativas: se o host de API está bloqueado, o bulk entra
+        # rápido em vez de queimar minutos em retry por empresa.
+        r = _get_sec(URL_FACTS.format(cik=cik), tentativas=2)
+        if r.status_code == 404:
+            _FACTS_CACHE[cik] = {}
+            return {}
+        r.raise_for_status()
+        fatos = r.json().get("facts") or {}
+    except Exception:
+        fatos = _facts_bulk(cik)
     _FACTS_CACHE[cik] = fatos
     return fatos
+
+
+URL_BULK_FACTS = ("https://www.sec.gov/Archives/edgar/daily-index/"
+                  "xbrl/companyfacts.zip")
+URL_BULK_SUBMISSIONS = ("https://www.sec.gov/Archives/edgar/daily-index/"
+                        "bulkdata/submissions.zip")
+_BULK = {}
+
+
+def _baixar_bulk(url, nome):
+    """Baixa o ZIP bulk da SEC uma vez por processo (streaming)."""
+    if nome in _BULK:
+        return _BULK[nome]
+    import os
+    import zipfile
+
+    caminho = os.path.join("/tmp", nome)
+    with requests.get(url, headers=UA_SEC, stream=True,
+                      timeout=600) as r:
+        r.raise_for_status()
+        with open(caminho, "wb") as f:
+            for parte in r.iter_content(chunk_size=1 << 20):
+                f.write(parte)
+    z = zipfile.ZipFile(caminho)
+    _BULK[nome] = z
+    return z
+
+
+def _facts_bulk(cik):
+    z = _baixar_bulk(URL_BULK_FACTS, "companyfacts.zip")
+    try:
+        bruto = z.read(f"CIK{cik:010d}.json")
+    except KeyError:
+        return {}
+    return json.loads(bruto).get("facts") or {}
+
+
+def _submissions_bulk(cik):
+    z = _baixar_bulk(URL_BULK_SUBMISSIONS, "submissions.zip")
+    try:
+        bruto = z.read(f"CIK{cik:010d}.json")
+    except KeyError:
+        return []
+    recentes = (json.loads(bruto).get("filings") or {}).get("recent") or {}
+    return recentes
 
 
 def _unidades(cik, taxonomia, conceito):
@@ -364,9 +417,12 @@ URL_ARQUIVOS = "https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/{arqui
 
 
 def _submissions(cik):
-    r = _get_sec(URL_SUBMISSIONS.format(cik=cik))
-    r.raise_for_status()
-    recentes = (r.json().get("filings") or {}).get("recent") or {}
+    try:
+        r = _get_sec(URL_SUBMISSIONS.format(cik=cik))
+        r.raise_for_status()
+        recentes = (r.json().get("filings") or {}).get("recent") or {}
+    except Exception:
+        recentes = _submissions_bulk(cik)
     saida = []
     for i, form in enumerate(recentes.get("form") or []):
         saida.append({
