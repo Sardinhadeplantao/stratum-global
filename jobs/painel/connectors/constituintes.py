@@ -34,12 +34,24 @@ URL_CIK = "https://www.sec.gov/files/company_tickers.json"
 URL_CONCEITO = "https://data.sec.gov/api/xbrl/companyconcept/CIK{cik:010d}/{taxonomia}/{conceito}.json"
 
 # A SEC limita a ~10 req/s por IP e responde 403 acima disso: pacing
-# global + retry com espera crescente em 403/429.
+# global + retry com espera crescente em 403/429. Disjuntor: 5 falhas
+# seguidas de 403/429 marcam a SEC como bloqueada nesta rodada — as
+# chamadas seguintes falham na hora e os blocos EDGAR viram n/d
+# sinalizado, sem travar a rodada (bloqueio por IP dura minutos).
 _TRAVA_SEC = threading.Lock()
 _ULTIMA_SEC = [0.0]
+_FALHAS_SEC = [0]
+_LIMITE_FALHAS_SEC = 5
+
+
+class ErroSecBloqueada(RuntimeError):
+    pass
 
 
 def _get_sec(url, timeout=60):
+    if _FALHAS_SEC[0] >= _LIMITE_FALHAS_SEC:
+        raise ErroSecBloqueada("SEC bloqueada nesta rodada (403/429 "
+                               "persistente); EDGAR fica n/d sinalizado")
     ultimo = None
     for tentativa in range(5):
         with _TRAVA_SEC:
@@ -53,11 +65,13 @@ def _get_sec(url, timeout=60):
                 time.sleep(2 * (tentativa + 1))
                 ultimo = r
                 continue
+            _FALHAS_SEC[0] = 0
             return r
         except requests.RequestException as e:
             ultimo = e
             time.sleep(2 * (tentativa + 1))
     if isinstance(ultimo, requests.Response):
+        _FALHAS_SEC[0] += 1
         ultimo.raise_for_status()
     raise ultimo
 

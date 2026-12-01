@@ -339,8 +339,7 @@ def test_edgar_ttm_5_nomes():
 
 
 def test_parse_press_release_nvda():
-    html = open("/home/hatch/workspace/market-agent/github-migracao/"
-                "painel-dev/fase2/constituintes-ndx/"
+    html = open("tests/painel/fixtures/fase2/"
                 "edgar_NVDA_8K_Q3FY27_pressrelease.htm",
                 encoding="utf-8", errors="replace").read()
     trimestre, ytd = CONST._parse_press_release(html)
