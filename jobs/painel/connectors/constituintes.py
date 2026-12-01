@@ -33,15 +33,16 @@ URL_NDX = "https://en.wikipedia.org/wiki/List_of_NASDAQ-100_companies"
 URL_CIK = "https://www.sec.gov/files/company_tickers.json"
 URL_CONCEITO = "https://data.sec.gov/api/xbrl/companyconcept/CIK{cik:010d}/{taxonomia}/{conceito}.json"
 
-# A SEC limita a ~10 req/s por IP e responde 403 acima disso: pacing
-# global + retry com espera crescente em 403/429. Disjuntor: 5 falhas
-# seguidas de 403/429 marcam a SEC como bloqueada nesta rodada — as
-# chamadas seguintes falham na hora e os blocos EDGAR viram n/d
-# sinalizado, sem travar a rodada (bloqueio por IP dura minutos).
+# A SEC limita por IP (~10 req/s declarados) e responde 403 acima
+# disso; nos runners do GitHub o egress é compartilhado, então o
+# ritmo aqui é conservador (0,35s entre chamadas) e o 403 espera
+# 30/60/120s antes de desistir — bloqueio por taxa, não banimento.
+# Disjuntor: 10 falhas seguidas marcam a SEC como bloqueada nesta
+# rodada e os blocos EDGAR viram n/d sinalizado, sem travar a rodada.
 _TRAVA_SEC = threading.Lock()
 _ULTIMA_SEC = [0.0]
 _FALHAS_SEC = [0]
-_LIMITE_FALHAS_SEC = 5
+_LIMITE_FALHAS_SEC = 10
 
 
 class ErroSecBloqueada(RuntimeError):
@@ -55,14 +56,14 @@ def _get_sec(url, timeout=60):
     ultimo = None
     for tentativa in range(5):
         with _TRAVA_SEC:
-            espera = 0.15 - (time.monotonic() - _ULTIMA_SEC[0])
+            espera = 0.35 - (time.monotonic() - _ULTIMA_SEC[0])
             if espera > 0:
                 time.sleep(espera)
             _ULTIMA_SEC[0] = time.monotonic()
         try:
             r = requests.get(url, headers=UA_SEC, timeout=timeout)
             if r.status_code in (403, 429):
-                time.sleep(2 * (tentativa + 1))
+                time.sleep((30, 60, 120, 120, 120)[tentativa])
                 ultimo = r
                 continue
             _FALHAS_SEC[0] = 0
@@ -142,15 +143,35 @@ def mapa_cik():
             return json.load(f)["ciks"]
 
 
-def _fatos(cik, taxonomia, conceito):
-    url = URL_CONCEITO.format(cik=cik, taxonomia=taxonomia,
-                              conceito=conceito)
-    r = _get_sec(url)
+URL_FACTS = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
+_FACTS_CACHE = {}
+
+
+def _companyfacts(cik):
+    """Todos os fatos da empresa numa chamada só (cache por processo).
+
+    Uma chamada por CIK em vez de uma por conceito: a SEC limita por
+    IP e os runners compartilham egress — menos chamadas, menos 403.
+    """
+    if cik in _FACTS_CACHE:
+        return _FACTS_CACHE[cik]
+    r = _get_sec(URL_FACTS.format(cik=cik))
     if r.status_code == 404:
-        return []
+        _FACTS_CACHE[cik] = {}
+        return {}
     r.raise_for_status()
-    dados = r.json()
-    unidades = dados.get("units") or {}
+    fatos = r.json().get("facts") or {}
+    _FACTS_CACHE[cik] = fatos
+    return fatos
+
+
+def _unidades(cik, taxonomia, conceito):
+    conceito_dados = (_companyfacts(cik).get(taxonomia) or {}).get(conceito) or {}
+    return conceito_dados.get("units") or {}
+
+
+def _fatos(cik, taxonomia, conceito):
+    unidades = _unidades(cik, taxonomia, conceito)
     for chave in ("USD", "shares"):
         if chave in unidades:
             return unidades[chave]
@@ -171,14 +192,7 @@ CONCEITOS_LUCRO = [
 
 def _fatos_usd(cik, taxonomia, conceito):
     """Fatos do conceito, só unidade USD (EUR/CNY ficam fora do Σ)."""
-    url = URL_CONCEITO.format(cik=cik, taxonomia=taxonomia,
-                              conceito=conceito)
-    r = _get_sec(url)
-    if r.status_code == 404:
-        return []
-    r.raise_for_status()
-    unidades = r.json().get("units") or {}
-    return unidades.get("USD") or []
+    return _unidades(cik, taxonomia, conceito).get("USD") or []
 
 
 def _trimestres_de_fatos(fatos):
