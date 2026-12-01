@@ -36,13 +36,13 @@ URL_CONCEITO = "https://data.sec.gov/api/xbrl/companyconcept/CIK{cik:010d}/{taxo
 # A SEC limita por IP (~10 req/s declarados) e responde 403 acima
 # disso; nos runners do GitHub o egress é compartilhado, então o
 # ritmo aqui é conservador (0,35s entre chamadas) e o 403 espera
-# 30/60/120s antes de desistir — bloqueio por taxa, não banimento.
-# Disjuntor: 10 falhas seguidas marcam a SEC como bloqueada nesta
+# 10/20/40s antes de desistir — bloqueio por taxa, não banimento.
+# Disjuntor: 6 falhas seguidas marcam a SEC como bloqueada nesta
 # rodada e os blocos EDGAR viram n/d sinalizado, sem travar a rodada.
 _TRAVA_SEC = threading.Lock()
 _ULTIMA_SEC = [0.0]
 _FALHAS_SEC = [0]
-_LIMITE_FALHAS_SEC = 10
+_LIMITE_FALHAS_SEC = 6
 
 
 class ErroSecBloqueada(RuntimeError):
@@ -63,7 +63,7 @@ def _get_sec(url, timeout=60):
         try:
             r = requests.get(url, headers=UA_SEC, timeout=timeout)
             if r.status_code in (403, 429):
-                time.sleep((30, 60, 120, 120, 120)[tentativa])
+                time.sleep((10, 20, 40, 40, 40)[tentativa])
                 ultimo = r
                 continue
             _FALHAS_SEC[0] = 0
