@@ -51,10 +51,55 @@ FONTES_PAINEL = [
          nivel=2, controle="privado", controlador="org:yale",
          controlador_nome="Robert J. Shiller / Yale University (registro público de preços, dividendos e lucros)",
          controlador_fonte="http://www.econ.yale.edu/~shiller/data.htm"),
+    dict(id="painel_cripto", nome="Painel: cripto (alternative.me + CoinGecko)",
+         tipo="dados", pais="global", idioma="en",
+         url="https://api.alternative.me/fng/",
+         criterio="Fear & Greed cripto e dominância BTC do Painel de Mercado (Fase 2).",
+         nivel=3, controle="privado", controlador="grupo:alternative-me",
+         controlador_nome="alternative.me (índice Fear & Greed cripto)",
+         controlador_fonte="https://alternative.me/crypto/fear-and-greed-index/"),
+    dict(id="painel_edgar", nome="Painel: SEC EDGAR (demonstrações)",
+         tipo="dados", pais="USA", idioma="en",
+         url="https://data.sec.gov/api/xbrl/companyconcept/",
+         criterio="Lucros e ações dos constituintes do Nasdaq-100 (Fase 2 do painel).",
+         nivel=1, controle="publico", controlador="estado:USA",
+         controlador_nome="U.S. Securities and Exchange Commission (SEC)",
+         controlador_fonte="https://www.sec.gov/edgar"),
+    dict(id="painel_cftc", nome="Painel: CFTC Commitments of Traders",
+         tipo="dados", pais="USA", idioma="en",
+         url="https://www.cftc.gov/MarketReports/CommitmentsofTraders/",
+         criterio="Posicionamento COT do Painel de Mercado (Fase 2).",
+         nivel=1, controle="publico", controlador="estado:USA",
+         controlador_nome="Commodity Futures Trading Commission (CFTC)",
+         controlador_fonte="https://www.cftc.gov/"),
+    dict(id="painel_liqn", nome="Painel: LIQN (fatores, via MCP)",
+         tipo="dados", pais="USA", idioma="en",
+         url="https://api.liqn.ai/mcp",
+         criterio="Regimes e fatores do LIQN no Painel de Mercado (Fase 2).",
+         nivel=3, controle="privado", controlador="empresa:liqn",
+         controlador_nome="LIQN.ai (factor analytics; fundador Jared Kubin)",
+         controlador_fonte="https://liqn.ai/"),
+    dict(id="painel_ici", nome="Painel: ICI (fluxos semanais)",
+         tipo="dados", pais="USA", idioma="en",
+         url="https://www.ici.org/research/stats/flows",
+         criterio="Fluxos de fundos do Painel de Mercado (Fase 2).",
+         nivel=2, controle="privado", controlador="org:ici",
+         controlador_nome="Investment Company Institute (associação de fundos dos EUA)",
+         controlador_fonte="https://www.ici.org/about-ici"),
+    dict(id="painel_github", nome="Painel: listas de constituintes (GitHub datasets)",
+         tipo="dados", pais="USA", idioma="en",
+         url="https://github.com/datasets/s-and-p-500-companies",
+         criterio="Lista de constituintes do S&P 500 para breadth/internos (Fase 2).",
+         nivel=3, controle="privado", controlador="comunidade:github",
+         controlador_nome="datasets/s-and-p-500-companies (lista pública mantida no GitHub)",
+         controlador_fonte="https://github.com/datasets/s-and-p-500-companies"),
 ]
 
 FONTE_POR_FONTE = {"yahoo": "painel_yahoo", "fred": "painel_fred",
-                   "cboe": "painel_cboe", "shiller": "painel_shiller"}
+                   "cboe": "painel_cboe", "shiller": "painel_shiller",
+                   "edgar": "painel_edgar", "cftc": "painel_cftc",
+                   "liqn": "painel_liqn", "ici": "painel_ici",
+                   "github": "painel_github"}
 
 UNIDADES = {
     "spx": "pontos", "vix": "pontos de vol", "move": "pontos de vol",
@@ -183,7 +228,47 @@ def carregar_series(engine):
         chave = id_para_chave.get(serie_id)
         if chave:
             series[chave] = ordenada
+        elif serie_id.startswith("painel_acao_"):
+            series["acao_" + serie_id[len("painel_acao_"):].lower()] = ordenada
+        elif serie_id.startswith("painel_preco_"):
+            series["preco_" + serie_id[len("painel_preco_"):].lower()] = ordenada
     return series, strip
+
+
+def gravar_coleta_bruta(engine, fonte, referencia, payload, rodada_id):
+    """Grava um documento de fonte não-serial (append-only)."""
+    with engine.begin() as c:
+        c.execute(db.painel_coleta_bruta.insert().values(
+            fonte=fonte, referencia=referencia, coletado_em=db.agora(),
+            payload=json.dumps(payload, ensure_ascii=False),
+            rodada_id=rodada_id))
+
+
+def ultima_coleta_bruta(engine, fonte):
+    """Documento mais recente da fonte: {referencia, coletado_em, payload}."""
+    with engine.connect() as c:
+        linha = c.execute(
+            select(db.painel_coleta_bruta)
+            .where(db.painel_coleta_bruta.c.fonte == fonte)
+            .order_by(db.painel_coleta_bruta.c.id.desc())
+            .limit(1)).mappings().first()
+    if not linha:
+        return None
+    return {"referencia": linha["referencia"],
+            "coletado_em": linha["coletado_em"],
+            "payload": json.loads(linha["payload"])}
+
+
+def coletas_brutas(engine, fonte, limite=60):
+    """Documentos recentes da fonte (mais novo primeiro)."""
+    with engine.connect() as c:
+        linhas = c.execute(
+            select(db.painel_coleta_bruta)
+            .where(db.painel_coleta_bruta.c.fonte == fonte)
+            .order_by(db.painel_coleta_bruta.c.id.desc())
+            .limit(limite)).mappings().all()
+    return [{"referencia": l["referencia"], "coletado_em": l["coletado_em"],
+             "payload": json.loads(l["payload"])} for l in linhas]
 
 
 def max_data_serie(engine, serie_id):

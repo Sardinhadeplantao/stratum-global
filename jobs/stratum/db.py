@@ -203,6 +203,19 @@ painel_snapshot = Table(
     Index("ix_painel_snapshot_ref", "ref_date", "gerado_em"),
 )
 
+# Coleta bruta do painel (Fase 2): documentos de fontes não-seriais (COT, LIQN, ICI,
+# constituintes, caches EDGAR), append-only; o snapshot lê o mais recente por fonte.
+painel_coleta_bruta = Table(
+    "painel_coleta_bruta", md,
+    Column("id", Id, primary_key=True, autoincrement=True),
+    Column("fonte", Text, nullable=False),
+    Column("referencia", Date),
+    Column("coletado_em", DateTime, nullable=False),
+    Column("payload", Text, nullable=False),
+    Column("rodada_id", Id, ForeignKey("rodada.id")),
+    Index("ix_painel_coleta_bruta_fonte", "fonte", "coletado_em"),
+)
+
 MIGRACOES = Path(__file__).parent / "migracoes"
 
 
