@@ -357,3 +357,81 @@ def lucros(registro, cpatax, gdp, ref):
                 saida["lucros_pib_percentil"] = S.arred(
                     S.percentil_expansivo(historico, pct), 1)
     return saida
+
+
+def serie_pe_ndx_mensal(lucro_serie, mktcap_serie):
+    """P/E mensal do Nasdaq-100: valor de mercado / lucro TTM agregado."""
+    lucros_map = dict(lucro_serie)
+    return [(d, m / lucros_map[d]) for d, m in mktcap_serie
+            if d in lucros_map and lucros_map[d] > 0]
+
+
+def bandas_ndx(lucro_serie, mktcap_serie, ndx_serie, ref):
+    """Bandas do Nasdaq-100, espelho das bandas do S&P.
+
+    P/E mensal = Σ valor de mercado / Σ lucro TTM dos constituintes
+    (agregação EDGAR; ver conector). Bandas = p25/mediana/p75 dos
+    últimos 120 meses do P/E mensal. O P/E atual escala o último mês
+    pelo movimento do índice desde o fim do mês (o lucro não muda no
+    meio do mês) — piso/típico/teto em preço via EPS implícito atual.
+    """
+    pe_mensal = serie_pe_ndx_mensal(lucro_serie, mktcap_serie)
+    ndx_r = S.ate(ndx_serie, ref)
+    if not pe_mensal or not ndx_r:
+        return None
+    janela = pe_mensal[-120:]
+    valores = [v for _, v in janela]
+    p25 = S.quantil(valores, 0.25)
+    mediana = S.quantil(valores, 0.5)
+    p75 = S.quantil(valores, 0.75)
+    data_mes, pe_mes = pe_mensal[-1]
+    preco_mes = None
+    for d, v in ndx_r:
+        if d <= data_mes:
+            preco_mes = v
+    preco, data_preco = ndx_r[-1][1], ndx_r[-1][0]
+    pe_atual = pe_mes * (preco / preco_mes) if preco_mes else pe_mes
+    eps = preco / pe_atual if pe_atual else None
+    piso = p25 * eps if eps else None
+    tipico = mediana * eps if eps else None
+    teto = p75 * eps if eps else None
+    if piso is not None and preco < piso:
+        posicao = "abaixo do piso"
+    elif teto is not None and preco > teto:
+        posicao = "acima do teto"
+    else:
+        posicao = "dentro da banda"
+    return {
+        "pe_atual": S.arred(pe_atual, 2),
+        "data": data_preco.isoformat(),
+        "preco": S.arred(preco, 2),
+        "piso_preco": S.arred(piso, 2),
+        "teto_preco": S.arred(teto, 2),
+        "tipico_preco": S.arred(tipico, 2),
+        "pe_p25": S.arred(p25, 2),
+        "pe_p75": S.arred(p75, 2),
+        "pe_mediana": S.arred(mediana, 2),
+        "posicao": posicao,
+        "desde": janela[0][0].isoformat(),
+        "janela": "últimos 120 meses do P/E mensal agregado (EDGAR)",
+    }
+
+
+def divergencia_ndx_cape(bandas, cape, cape_percentil):
+    """Texto da divergência NDX (lucro recente) × CAPE (lucro de 10a)."""
+    if not bandas or cape is None:
+        return None
+    texto = (
+        f"O Nasdaq 100 negocia a {S.fmt_pt(bandas['pe_atual'], 1)}x o lucro "
+        f"trailing — {bandas['posicao']} de 10 anos (piso em "
+        f"{S.fmt_pt(bandas['pe_p25'], 1)}x) — enquanto o S&P 500 marca CAPE "
+        f"de {S.fmt_pt(cape)} (percentil {S.fmt_pt(cape_percentil, 1)}): "
+        "\"barato\" no lucro recente, \"caro\" no lucro médio de 10 anos. As "
+        "duas leituras são verdadeiras; a diferença é que o lucro recente "
+        "do Nasdaq cresceu rápido (ciclo de capex de IA) e o CAPE, por "
+        "construção, demora a reconhecê-lo.")
+    return {
+        "ndx_pe": bandas["pe_atual"], "ndx_piso_pe": bandas["pe_p25"],
+        "ndx_posicao": bandas["posicao"], "cape": S.arred(cape, 4),
+        "cape_percentil": S.arred(cape_percentil, 1), "texto": texto,
+    }

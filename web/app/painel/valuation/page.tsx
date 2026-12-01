@@ -61,8 +61,12 @@ export default function Valuation() {
           <dd>{num(v.fonte_status.ps_valor)} — congelado em {dia(v.fonte_status.ps_data)} <Selo p={p} bloco="valuacao_ps" /></dd>
           <dt>Prêmio de risco (ERP)</dt>
           <dd>
-            earnings yield {num(v.erp.ey_ttm_pct)}% − juro real {num(v.erp.juro_real_10y)}% ={" "}
-            {sinal(v.erp.erp_ttm_pp)} pp; pelo CAPE: {sinal(v.erp.erp_cape_pp)} pp
+            {v.erp ? (
+              <>
+                earnings yield {num(v.erp.ey_ttm_pct)}% − juro real {num(v.erp.juro_real_10y)}% ={" "}
+                {sinal(v.erp.erp_ttm_pp)} pp; pelo CAPE: {sinal(v.erp.erp_cape_pp)} pp
+              </>
+            ) : "— (juro real indisponível nesta rodada)"}
           </dd>
         </dl>
         <p className="discreto">{v.fonte_status.rotulo}. O CAPE mensal do cálculo próprio reproduz a coluna oficial do Shiller (conferência nos testes).</p>
@@ -78,9 +82,52 @@ export default function Valuation() {
           <dt>Posição atual</dt><dd>{b.posicao}</dd>
         </dl>
         <p className="discreto">
-          Bandas = quartis do P/E mensal dos últimos 120 meses × lucro atual. Bandas do
-          Nasdaq-100 entram na Fase 2.
+          Bandas = quartis do P/E mensal dos últimos 120 meses × lucro atual.
         </p>
+      </section>
+
+      <section>
+        <h2>Nasdaq-100 — bandas (agregação EDGAR)</h2>
+        {v2.ndx_bandas ? (
+          <>
+            <dl className="resumo">
+              <dt>P/E atual (NDX)</dt>
+              <dd>
+                {num(v2.ndx_bandas.pe_atual)} (preço {num(v2.ndx_bandas.preco)} em{" "}
+                {dia(v2.ndx_bandas.data)})
+              </dd>
+              <dt>Piso (P/E {num(v2.ndx_bandas.pe_p25)})</dt>
+              <dd>{num(v2.ndx_bandas.piso_preco)}</dd>
+              <dt>Típico (P/E {num(v2.ndx_bandas.pe_mediana)})</dt>
+              <dd>{num(v2.ndx_bandas.tipico_preco)}</dd>
+              <dt>Teto (P/E {num(v2.ndx_bandas.pe_p75)})</dt>
+              <dd>{num(v2.ndx_bandas.teto_preco)}</dd>
+              <dt>Posição atual</dt><dd>{v2.ndx_bandas.posicao}</dd>
+              {v2.ndx_lucros && (
+                <>
+                  <dt>Lucro TTM agregado</dt>
+                  <dd>
+                    US$ {num(v2.ndx_lucros.ttm_bi, 1)} bi ({sinal(v2.ndx_lucros.yoy_pct)}% em
+                    12 meses, {dia(v2.ndx_lucros.data)})
+                  </dd>
+                </>
+              )}
+              <dt>Cobertura</dt>
+              <dd>
+                {num(v2.ndx_estado.cobertura_pct, 1)}% do valor de mercado (
+                {v2.ndx_estado.n_cobertos} empresas com lucro TTM positivo e dado EDGAR
+                fresco); série desde {dia(v2.ndx_estado.serie_desde)}.
+              </dd>
+            </dl>
+            <p className="discreto">{v2.ndx_estado.detalhe} Fonte: {v2.ndx_estado.fonte}.</p>
+            <Grafico pontos={p.graficos.ndx_pe_mensal} rotulo="P/E mensal do Nasdaq-100 (EDGAR)" />
+            {v2.divergencia && <p>{v2.divergencia}</p>}
+          </>
+        ) : (
+          <p className="sem-dado-texto">
+            Bandas do Nasdaq-100 sem dado nesta rodada (agregação EDGAR indisponível).
+          </p>
+        )}
       </section>
 
       <section>

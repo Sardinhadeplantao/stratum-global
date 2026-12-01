@@ -73,6 +73,10 @@ SERIES = [
     _fred("dgs2", "DGS2", "Tesouro 2 anos"),
     _fred("dgs5", "DGS5", "Tesouro 5 anos"),
     _fred("dgs10", "DGS10", "Tesouro 10 anos"),
+    # Janela longa só para o percentil do cartão de contexto us10y
+    # (produção: DGS10 desde 1962 → percentil 45,7 em 30/11/2026).
+    _fred("dgs10_longo", "DGS10", "Tesouro 10 anos (histórico longo)",
+          desde=dt.date(1962, 1, 1)),
     _fred("dgs30", "DGS30", "Tesouro 30 anos"),
     _fred("t10yie", "T10YIE", "Breakeven 10a"),
     _fred("t5yie", "T5YIE", "Breakeven 5a"),
@@ -99,6 +103,102 @@ SERIES = [
           desde=dt.date(1947, 1, 1)),
     _fred("gdp", "GDP", "PIB nominal", "trimestral",
           desde=dt.date(1947, 1, 1)),
+    # --- Fase 2: macro, recessão, inflação decomposta, liquidez/fiscal ---
+    _fred("t10y2y", "T10Y2Y", "Curva 10a−2a (FRED)"),
+    _fred("t10y3m_hist", "T10Y3M", "Curva 10a−3m (FRED, histórico)"),
+    _fred("recpro", "RECPROUSM156N", "Prob. de recessão NY Fed", "mensal"),
+    _fred("gdpnow", "GDPNOW", "GDPNow (Atlanta Fed)", "trimestral"),
+    _fred("gdpc1", "GDPC1", "PIB real (nível)", "trimestral",
+          desde=dt.date(1947, 1, 1)),
+    _fred("indpro", "INDPRO", "Produção industrial", "mensal"),
+    _fred("cfnai", "CFNAI", "CFNAI (Chicago Fed)", "mensal"),
+    _fred("cfnai_ma3", "CFNAIMA3", "CFNAI média 3m", "mensal"),
+    _fred("wei", "WEI", "Weekly Economic Index", "semanal"),
+    _fred("dspic96", "DSPIC96", "Renda real disponível", "mensal"),
+    _fred("rrsfs", "RRSFS", "Varejo real", "mensal"),
+    _fred("pcec96", "PCEC96", "PCE real", "mensal"),
+    _fred("tcu", "TCU", "Utilização de capacidade", "mensal"),
+    _fred("uempmean", "UEMPMEAN", "Duração média do desemprego", "mensal"),
+    _fred("epop", "LNS12300060", "EPOP 25–54", "mensal"),
+    _fred("jtsjol", "JTSJOL", "Vagas abertas (JOLTS)", "mensal"),
+    _fred("jtsqur", "JTSQUR", "Quits (JOLTS)", "mensal"),
+    _fred("jtshir", "JTSHIR", "Contratações (JOLTS)", "mensal"),
+    _fred("rsafs", "RSAFS", "Varejo nominal", "mensal"),
+    _fred("umcsent", "UMCSENT", "Confiança Michigan", "mensal"),
+    _fred("houst", "HOUST", "Housing starts", "mensal"),
+    _fred("permit", "PERMIT", "Alvarás de construção", "mensal"),
+    _fred("mortgage30", "MORTGAGE30US", "Hipoteca 30a", "semanal"),
+    _fred("walcl", "WALCL", "Balanço do Fed", "semanal"),
+    _fred("tga", "WTREGEN", "TGA (conta do Tesouro)", "semanal"),
+    _fred("rrp", "RRPONTSYD", "ON RRP", "diaria"),
+    _fred("reservas", "WRESBAL", "Reservas bancárias", "semanal"),
+    _fred("divida", "GFDEBTN", "Dívida federal bruta", "trimestral"),
+    _fred("juros_fed", "A091RC1Q027SBEA", "Juros federais (anualizado)",
+          "trimestral"),
+    _fred("totll", "TOTLL", "Empréstimos bancários (H.8)", "semanal"),
+    _fred("sloos", "DRTSCILM", "SLOOS C&I", "trimestral"),
+    _fred("m2", "M2SL", "M2", "mensal"),
+    _fred("case_shiller", "CSUSHPINSA", "Case-Shiller nacional (NSA)", "mensal"),
+    _fred("expinf1y", "EXPINF1YR", "Inflação esperada 1a (Cleveland)", "mensal"),
+    _fred("expinf5y", "EXPINF5YR", "Inflação esperada 5a (Cleveland)", "mensal"),
+    _fred("expinf10y", "EXPINF10YR", "Inflação esperada 10a (Cleveland)", "mensal"),
+    _fred("medcpi", "MEDCPIM094SFRBCLE", "CPI mediano — nível (Cleveland)", "mensal"),
+    _fred("trim_cpi", "TRMMEANCPIM094SFRBCLE", "CPI média aparada 16% — nível (Cleveland)",
+          "mensal"),
+    # Componentes do CPI (decomposição; NSA/SA conforme o FRED publica)
+    _fred("cpi_energia", "CPIENGSL", "CPI energia", "mensal"),
+    _fred("cpi_shelter", "CUSR0000SAH1", "CPI shelter", "mensal"),
+    _fred("cpi_oer", "CUSR0000SEHC", "CPI OER", "mensal"),
+    _fred("cpi_aluguel", "CUSR0000SEHA", "CPI aluguel", "mensal"),
+    _fred("cpi_alimentacao", "CPIFABSL", "CPI alimentação e bebidas", "mensal"),
+    _fred("cpi_bens_nucleo", "CUSR0000SACL1E", "CPI bens ex-alim/energia",
+          "mensal"),
+    _fred("cpi_transporte", "CPITRNSL", "CPI transporte", "mensal"),
+    _fred("cpi_saude", "CPIMEDSL", "CPI saúde", "mensal"),
+    _fred("cpi_carros_novos", "CUSR0000SETA01", "CPI carros novos", "mensal"),
+    _fred("cpi_carros_usados", "CUSR0000SETA02", "CPI carros usados", "mensal"),
+    _fred("cpi_servicos", "CUSR0000SAS", "CPI serviços", "mensal"),
+    _fred("cpi_bens", "CUSR0000SAC", "CPI bens (commodities)", "mensal"),
+    # CBOE — correlação por tenor (Fase 2)
+    _cboe("cor1m", "COR1M", "Correlação implícita 1m"),
+    _cboe("cor6m", "COR6M", "Correlação implícita 6m"),
+    _cboe("cor1y", "COR1Y", "Correlação implícita 1a"),
+    # Yahoo — índices, setores, cross-asset e contexto (Fase 2)
+    _yahoo("spy", "SPY", "SPY (S&P 500 ETF)"),
+    _yahoo("rsp", "RSP", "RSP (S&P 500 equiponderado)"),
+    _yahoo("qqq", "QQQ", "QQQ (Nasdaq-100 ETF)"),
+    _yahoo("ndx", "^NDX", "Nasdaq-100"),
+    _yahoo("soxx", "SOXX", "SOXX (semicondutores)"),
+    _yahoo("gld", "GLD", "GLD (ouro ETF)"),
+    _yahoo("xlb", "XLB", "XLB Materiais"),
+    _yahoo("xlc", "XLC", "XLC Comunicação"),
+    _yahoo("xle", "XLE", "XLE Energia"),
+    _yahoo("xlf", "XLF", "XLF Financeiro"),
+    _yahoo("xli", "XLI", "XLI Industrial"),
+    _yahoo("xlk", "XLK", "XLK Tecnologia"),
+    _yahoo("xlp", "XLP", "XLP Consumo básico"),
+    _yahoo("xlre", "XLRE", "XLRE Imobiliário"),
+    _yahoo("xlu", "XLU", "XLU Serviços públicos"),
+    _yahoo("xlv", "XLV", "XLV Saúde"),
+    _yahoo("xly", "XLY", "XLY Consumo discricionário"),
+    _yahoo("cobre", "HG=F", "Cobre (futuro)"),
+    _yahoo("ouro", "GC=F", "Ouro (futuro)"),
+    _yahoo("brent", "BZ=F", "Petróleo Brent (futuro)"),
+    _yahoo("wti", "CL=F", "Petróleo WTI (futuro)"),
+    _yahoo("btc", "BTC-USD", "Bitcoin"),
+    _yahoo("eth", "ETH-USD", "Ethereum"),
+    _yahoo("dbmf", "DBMF", "DBMF (CTA)"),
+    _yahoo("kmlm", "KMLM", "KMLM (CTA)"),
+    # EDGAR — agregados do Nasdaq-100 (Fase 2; calculados pelo coletor)
+    {"id": "painel_ndx_lucro_ttm", "chave": "ndx_lucro_ttm",
+     "nome": "Nasdaq-100 — lucro TTM agregado (US$ bi)", "fonte": "edgar",
+     "simbolo": "agregado", "frequencia": "mensal"},
+    {"id": "painel_putcall", "chave": "put_call",
+     "nome": "Put/Call total CBOE", "fonte": "cboe", "simbolo": "TOTAL",
+     "frequencia": "diaria"},
+    {"id": "painel_ndx_mktcap", "chave": "ndx_mktcap",
+     "nome": "Nasdaq-100 — valor de mercado agregado (US$ bi)",
+     "fonte": "edgar", "simbolo": "agregado", "frequencia": "mensal"},
 ]
 
 # Registro Shiller: gravado como 5 séries mensais na mesma tabela.
@@ -120,6 +220,28 @@ SERIES_SHILLER = [
 # Strip ZQ: um id por vencimento (painel_zq_2026_11 etc.), montado na rodada.
 def id_zq(ano, mes):
     return f"painel_zq_{ano:04d}_{mes:02d}"
+
+
+def _ticker_id(ticker):
+    return ticker.upper().replace(".", "-").replace("/", "-")
+
+
+def series_constituintes(tickers):
+    """Séries dinâmicas dos constituintes (fechamento ajustado e cru).
+
+    `acao_<ticker>`: fechamento ajustado (breadth/internos/treemap);
+    `preco_<ticker>`: fechamento cru (valor de mercado do NDX).
+    """
+    saida = []
+    for t in tickers:
+        tid = _ticker_id(t)
+        saida.append({"id": f"painel_acao_{tid}", "chave": f"acao_{tid.lower()}",
+                      "nome": f"{tid} — fechamento ajustado", "fonte": "yahoo",
+                      "simbolo": t, "frequencia": "diaria"})
+        saida.append({"id": f"painel_preco_{tid}", "chave": f"preco_{tid.lower()}",
+                      "nome": f"{tid} — fechamento", "fonte": "yahoo",
+                      "simbolo": t, "frequencia": "diaria"})
+    return saida
 
 
 def por_chave():

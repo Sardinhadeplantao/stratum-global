@@ -134,6 +134,43 @@ export default function StressVol() {
         <Grafico pontos={p.graficos.hy_oas} rotulo="HY OAS (3 anos)" />
       </section>
 
+      <section>
+        <h2>Put/Call e correlação</h2>
+        <p>
+          Put/Call total da CBOE (página de estatísticas diárias; histórico desde
+          2019): acima de 1,0 = hedging de pânico. O placar do dia usa o mesmo número.
+        </p>
+        <Grafico pontos={p.graficos.put_call} rotulo="Put/Call total (2 anos)" />
+        {p.correlacao && (
+          <>
+            <div className="tabela-rolagem">
+              <table>
+                <thead><tr><th>Correlação implícita (CBOE)</th><th>Valor</th><th>Percentil</th></tr></thead>
+                <tbody>
+                  {[["1 mês (COR1M)", p.correlacao.cor1m], ["3 meses (COR3M)", p.correlacao.cor3m],
+                    ["6 meses (COR6M)", p.correlacao.cor6m], ["1 ano (COR1Y)", p.correlacao.cor1y]].map(
+                    ([nome, c]: any) => (
+                      <tr key={nome}>
+                        <td>{nome}</td>
+                        <td>{num(c.valor)}</td>
+                        <td>{num(c.percentil, 1)}</td>
+                      </tr>
+                    ),
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Correlações realizadas (60 sessões, log-retornos): SPX×TLT{" "}
+              {num(p.correlacao.realizadas.spx_tlt)} · SPX×DXY{" "}
+              {num(p.correlacao.realizadas.spx_dxy)} · SPX×ouro{" "}
+              {num(p.correlacao.realizadas.spx_gold)} · SPX×BTC{" "}
+              {num(p.correlacao.realizadas.spx_btc)}. {p.correlacao.realizadas.leitura}
+            </p>
+          </>
+        )}
+      </section>
+
       <RodapePainel p={p} />
     </main>
   );

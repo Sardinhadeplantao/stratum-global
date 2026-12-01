@@ -455,3 +455,13 @@ td .erro { color: var(--falhou); font-size: 12px; max-width: 280px; overflow-wra
 .grafico { margin: 12px 0; }
 .grafico svg { width: 100%; height: 90px; background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); }
 .analise { border: 1px dashed var(--borda-forte); border-radius: var(--raio); padding: 4px 14px 10px; margin-top: 18px; }
+
+/* Fase 2 do painel: faixa ao vivo, RRG, treemap, catálogo */
+.sparkline { width: 120px; height: 28px; display: block; }
+.rrg-svg { width: 100%; height: auto; }
+.rrg-rotulo { fill: var(--texto-3); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+.rrg-nome { font-size: 11px; font-weight: 600; }
+.treemap-svg { width: 100%; height: auto; display: block; }
+.treemap-rotulo { fill: #fff; font-size: 11px; font-weight: 700; pointer-events: none; }
+.treemap-var { fill: rgba(255,255,255,.85); font-size: 10px; pointer-events: none; }
+.faixa-mercados { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 10px 0; }

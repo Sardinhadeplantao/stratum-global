@@ -7,6 +7,8 @@ const ABAS: [string, string][] = [
   ["/painel/juros/", "Juros & Macro"],
   ["/painel/stress/", "Stress & Vol"],
   ["/painel/valuation/", "Valuation"],
+  ["/painel/mapa/", "Mapa S&P 500"],
+  ["/painel/catalogo/", "Catálogo"],
 ];
 
 /** Cabeçalho comum das páginas do painel: referência, frescor e abas. */
@@ -18,7 +20,7 @@ export default function CabecalhoPainel({ p, aba }: { p: Painel; aba: string }) 
         {p.meta.referencia} (último pregão normal: {dia(p.meta.pregao.ultimo_pregoa)}
         {p.meta.pregao.feriado ? " — feriado nos EUA" : ""}). Frescor:{" "}
         {p.frescor_resumo.verde} em dia, {p.frescor_resumo.ambar} atrasados,{" "}
-        {p.frescor_resumo.vermelho} velhos/sem dado, {p.frescor_resumo.pendente} na Fase 2.
+        {p.frescor_resumo.vermelho} velhos/sem dado.
       </p>
       <nav className="painel-abas" aria-label="Abas do painel">
         {ABAS.map(([href, rotulo]) => (
@@ -38,7 +40,7 @@ export function Selo({ p, bloco }: { p: Painel; bloco: string }) {
   return (
     <span className={`selo ${CLASSE_FRESCOR[b.status]}`} title={b.detalhe ?? undefined}>
       {TEXTO_FRESCOR[b.status]}
-      {b.data_obs ? ` · dado de ${dia(b.data_obs)}` : ""}
+      {b.data ? ` · dado de ${dia(b.data)}` : ""}
     </span>
   );
 }
@@ -61,8 +63,8 @@ export function RodapePainel({ p }: { p: Painel }) {
   return (
     <footer className="rodape">
       <p className="discreto">
-        Fontes: {p.meta.fontes}. {p.meta.fase}. Blocos marcados “Fase 2” ainda não são
-        medidos — aparecem para não fingir cobertura. {p.meta.aviso}
+        Fontes: {p.meta.fontes}. {p.meta.fase}. Todo bloco mostra a data do dado e a
+        fonte; bloco sem dado aparece como n/d, nunca com número inventado. {p.meta.aviso}
       </p>
       <section className="analise" aria-label="Análise (Fase 3)">
         <h2>Análise</h2>
