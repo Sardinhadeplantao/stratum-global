@@ -38,7 +38,10 @@ def _coletar_cboe():
     for s in FONTES.SERIES:
         if s["fonte"] != "cboe":
             continue
-        obs[s["id"]] = cboe.historico(s["simbolo"])
+        try:
+            obs[s["id"]] = cboe.historico(s["simbolo"])
+        except Exception:
+            continue  # série isolada: bloco fica com o último bom
     return obs
 
 
@@ -47,9 +50,12 @@ def _coletar_yahoo(hoje):
     for s in FONTES.SERIES:
         if s["fonte"] != "yahoo":
             continue
-        obs[s["id"]] = yahoo.historico_diario(
-            s["simbolo"], desde=s.get("desde", dt.date(1990, 1, 1)),
-            ate=hoje + dt.timedelta(days=1))
+        try:
+            obs[s["id"]] = yahoo.historico_diario(
+                s["simbolo"], desde=s.get("desde", dt.date(1990, 1, 1)),
+                ate=hoje + dt.timedelta(days=1))
+        except Exception:
+            continue  # série isolada: bloco fica com o último bom
     # strip ZQ: contratos dos próximos 14 meses (inclui o mês anterior ao
     # da próxima reunião — Kuttner precisa dele)
     reuniao = FW.proxima_reuniao(hoje)
@@ -70,15 +76,33 @@ def _coletar_yahoo(hoje):
 
 
 def _coletar_fred():
+    """Isolamento por série: uma série que falha não derruba a fonte.
+
+    Com ~120 séries FRED, uma falha isolada (429/timeout) não pode
+    apagar o bloco macro inteiro — as demais séries entram e a série
+    que falhou fica com o último valor bom do banco (selo sinaliza).
+    """
     obs = {}
     rotas = {}
+    falhas = []
     for s in FONTES.SERIES:
         if s["fonte"] != "fred":
             continue
-        serie, rota = fred.historico(s["simbolo"], desde=s.get("desde", dt.date(1986, 1, 1)))
+        try:
+            serie, rota = fred.historico(
+                s["simbolo"], desde=s.get("desde", dt.date(1986, 1, 1)))
+        except Exception as e:
+            falhas.append(f"{s['simbolo']}: {_erro_legivel(e)}")
+            continue
         obs[s["id"]] = serie
         rotas[s["chave"]] = rota
-    return obs, rotas
+    if not obs:
+        raise RuntimeError("FRED: nenhuma série coletada "
+                           f"({len(falhas)} falhas)")
+    extra = {"rotas": rotas}
+    if falhas:
+        extra["series_falhadas"] = falhas
+    return obs, extra
 
 
 def _coletar_shiller(engine):

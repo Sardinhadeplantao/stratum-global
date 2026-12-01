@@ -80,16 +80,9 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
 
-      - name: Montar o site
-        working-directory: web
-        env: { BASE_PATH: "/${{ github.event.repository.name }}" }
-        run: |
-          npm ci
-          npm test
-          npm run build
-
       # Números-chave da rodada no log público do run (conferência de
-      # paridade sem precisar baixar artefato).
+      # paridade sem precisar baixar artefato). Antes do build do site:
+      # os números aparecem mesmo se o build falhar.
       - name: Conferência da rodada (números-chave)
         if: github.ref != 'refs/heads/main'
         run: |
@@ -125,6 +118,14 @@ jobs:
               with open(resumo, "a") as f:
                   f.write("## Conferência da rodada (Painel Fase 2)\n\n```\n" + texto + "\n```\n")
           PY
+
+      - name: Montar o site
+        working-directory: web
+        env: { BASE_PATH: "/${{ github.event.repository.name }}" }
+        run: |
+          npm ci
+          npm test
+          npm run build
 
       # Nas branches de teste, o painel.json da rodada fica como artefato
       # do run para a conferência de paridade (banco efêmero não publica).

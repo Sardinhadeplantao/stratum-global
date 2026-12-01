@@ -138,3 +138,25 @@ def test_conferencia_rodada_documentos_sem_lidos():
             _ = f"{nome}: BLOQUEADO"
         else:
             _ = f"{nome}: FALHOU — {r.get('erro', '?')}"
+
+
+def test_snapshot_degradado_sem_fontes():
+    """Regressão 01/12: com FRED/CBOE fora, o snapshot monta com os
+    blocos em n/d (selo vermelho) em vez de quebrar — e o site renderiza
+    'sem dado' (guardas nas páginas)."""
+    import datetime as dt
+
+    from painel import snapshot as SNAP
+
+    spx = [(dt.date(2026, 1, 1) + dt.timedelta(days=i), 7000.0 + i)
+           for i in range(300)]
+    snap = SNAP.montar_snapshot(
+        {"spx": spx}, {}, dt.datetime(2026, 12, 1, 18, 0,
+                                      tzinfo=dt.timezone.utc),
+        documentos={})
+    status = {b["id"]: b["status"] for b in snap["frescor"]}
+    assert status["inflacao"] == "vermelho"
+    assert status["premio_prazo"] == "vermelho"
+    assert snap["macro"]["premio_prazo"] is None
+    import json
+    json.dumps({k: v for k, v in snap.items() if k != "_series_detalhe"})

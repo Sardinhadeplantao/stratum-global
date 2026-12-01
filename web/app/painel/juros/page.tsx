@@ -20,29 +20,33 @@ export default function JurosMacro() {
           <table>
             <thead><tr><th>Prazo</th><th>Juro</th><th>Dado de</th></tr></thead>
             <tbody>
-              {p.curva_juros.pontos.map((pt: any) => (
+              {(p.curva_juros?.pontos ?? []).map((pt: any) => (
                 <tr key={pt.tenor}><td>{pt.tenor}</td><td>{num(pt.valor, 3)}%</td><td>{dia(pt.data)}</td></tr>
               ))}
             </tbody>
           </table>
         </div>
         <p>
-          10a−2a: <strong>{num(p.curva_juros.spread_10y_2y.valor, 3)} pp</strong>{" "}
-          ({sinal(p.curva_juros.spread_10y_2y.var_5s, 3)} em 5 sessões) · 10a−3m:{" "}
-          <strong>{num(p.curva_juros.spread_10y_3m.valor, 3)} pp</strong>.{" "}
-          {p.curva_juros.leitura}
+          10a−2a: <strong>{num(p.curva_juros?.spread_10y_2y?.valor, 3)} pp</strong>{" "}
+          ({sinal(p.curva_juros?.spread_10y_2y?.var_5s, 3)} em 5 sessões) · 10a−3m:{" "}
+          <strong>{num(p.curva_juros?.spread_10y_3m?.valor, 3)} pp</strong>.{" "}
+          {p.curva_juros?.leitura}
         </p>
       </section>
 
       <section>
         <h2>Prêmio de prazo (10 anos, Kim-Wright) <Selo p={p} bloco="premio_prazo" /></h2>
-        <p>
-          <strong>{num(pp.valor, 4)}%</strong> em {dia(pp.data)} — percentil{" "}
-          {num(pp.percentil, 1)} desde 1990; {sinal(pp.var_5s_pp, 3)} pp em 5 sessões,{" "}
-          {sinal(pp.var_1m_pp, 2)} pp em ~1 mês; pico de 2026: {num(pp.pico_2026.valor, 4)}%{" "}
-          em {dia(pp.pico_2026.data)}. Publicação semanal do Fed, com atraso estrutural
-          de ~1 semana.
-        </p>
+        {pp ? (
+          <p>
+            <strong>{num(pp.valor, 4)}%</strong> em {dia(pp.data)} — percentil{" "}
+            {num(pp.percentil, 1)} desde 1990; {sinal(pp.var_5s_pp, 3)} pp em 5 sessões,{" "}
+            {sinal(pp.var_1m_pp, 2)} pp em ~1 mês; pico de 2026: {num(pp.pico_2026?.valor, 4)}%{" "}
+            em {dia(pp.pico_2026?.data)}. Publicação semanal do Fed, com atraso estrutural
+            de ~1 semana.
+          </p>
+        ) : (
+          <p className="sem-dado-texto">Prêmio de prazo sem dado nesta rodada (FRED indisponível).</p>
+        )}
       </section>
 
       <section>
@@ -81,11 +85,11 @@ export default function JurosMacro() {
       <section>
         <h2>Funding e condições financeiras <Selo p={p} bloco="funding" /></h2>
         <dl className="resumo">
-          <dt>Fed funds efetivo</dt><dd>{num(p.funding.effr.valor)}% ({dia(p.funding.effr.data)})</dd>
-          <dt>SOFR</dt><dd>{num(p.funding.sofr.valor)}% ({dia(p.funding.sofr.data)})</dd>
-          <dt>IORB</dt><dd>{num(p.funding.iorb.valor)}% ({dia(p.funding.iorb.data)})</dd>
+          <dt>Fed funds efetivo</dt><dd>{num(p.funding.effr?.valor)}% ({dia(p.funding.effr?.data)})</dd>
+          <dt>SOFR</dt><dd>{num(p.funding.sofr?.valor)}% ({dia(p.funding.sofr?.data)})</dd>
+          <dt>IORB</dt><dd>{num(p.funding.iorb?.valor)}% ({dia(p.funding.iorb?.data)})</dd>
           <dt>NFCI (Chicago Fed)</dt>
-          <dd>{num(p.macro.nfci.valor, 3)} ({dia(p.macro.nfci.data)}, percentil {num(p.macro.nfci.percentil, 1)})</dd>
+          <dd>{num(p.macro.nfci?.valor, 3)} ({dia(p.macro.nfci?.data)}, percentil {num(p.macro.nfci?.percentil, 1)})</dd>
         </dl>
       </section>
 
@@ -96,7 +100,9 @@ export default function JurosMacro() {
             <thead><tr><th>Série</th><th>12 meses</th><th>Mês</th><th>3m anualizado</th><th>6m anualizado</th><th>Dado de</th></tr></thead>
             <tbody>
               {[["CPI", infl.cpi], ["CPI núcleo", infl.cpi_nucleo], ["PCE", infl.pce],
-                ["PCE núcleo", infl.pce_nucleo], ["PPI", infl.ppi]].map(([nome, s]: any) => (
+                ["PCE núcleo", infl.pce_nucleo], ["PPI", infl.ppi]]
+                .filter(([, s]: any) => s)
+                .map(([nome, s]: any) => (
                 <tr key={nome}>
                   <td>{nome}</td>
                   <td>{num(s.yoy)}%{s.yoy_estimado ? " (estimado)" : ""}</td>
@@ -112,12 +118,12 @@ export default function JurosMacro() {
         <p className="discreto">
           “Estimado”: a base de 12 meses atrás não existe no FRED (shutdown do BLS); o
           painel estima a base por interpolação geométrica e marca. Último 12 meses
-          oficial do CPI: {num(infl.ultimo_yoy_oficial.yoy)}% em {dia(infl.ultimo_yoy_oficial.data)}.
+          oficial do CPI: {num(infl.ultimo_yoy_oficial?.yoy)}% em {dia(infl.ultimo_yoy_oficial?.data)}.
         </p>
         <dl className="resumo">
-          <dt>Breakeven 10a</dt><dd>{num(p.macro.breakeven_10y.valor)}% (percentil {num(p.macro.breakeven_10y.percentil, 1)})</dd>
-          <dt>Breakeven 5a5a</dt><dd>{num(p.macro.breakeven_5y5y.valor)}% (percentil {num(p.macro.breakeven_5y5y.percentil, 1)})</dd>
-          <dt>Juro real 10a (TIPS)</dt><dd>{num(p.macro.yield_real_10y.valor)}% (percentil {num(p.macro.yield_real_10y.percentil, 1)})</dd>
+          <dt>Breakeven 10a</dt><dd>{num(p.macro.breakeven_10y?.valor)}% (percentil {num(p.macro.breakeven_10y?.percentil, 1)})</dd>
+          <dt>Breakeven 5a5a</dt><dd>{num(p.macro.breakeven_5y5y?.valor)}% (percentil {num(p.macro.breakeven_5y5y?.percentil, 1)})</dd>
+          <dt>Juro real 10a (TIPS)</dt><dd>{num(p.macro.yield_real_10y?.valor)}% (percentil {num(p.macro.yield_real_10y?.percentil, 1)})</dd>
         </dl>
       </section>
 
@@ -206,9 +212,9 @@ export default function JurosMacro() {
             <p>
               Divergência CPI × BE10a: em {num(infl.divergencia_cpi_be.pct_divergente, 0)}%
               dos {infl.divergencia_cpi_be.n_meses} meses o gap passou de 1 pp; hoje o gap
-              é {sinal(infl.divergencia_cpi_be.atual.gap)} pp (CPI{" "}
-              {num(infl.divergencia_cpi_be.atual.cpi)}% × BE{" "}
-              {num(infl.divergencia_cpi_be.atual.be)}%). Episódio atual:{" "}
+              é {sinal(infl.divergencia_cpi_be.atual?.gap)} pp (CPI{" "}
+              {num(infl.divergencia_cpi_be.atual?.cpi)}% × BE{" "}
+              {num(infl.divergencia_cpi_be.atual?.be)}%). Episódio atual:{" "}
               {infl.divergencia_cpi_be.episodios.length
                 ? `desde ${dia(infl.divergencia_cpi_be.episodios[infl.divergencia_cpi_be.episodios.length - 1].inicio)} — ${infl.divergencia_cpi_be.episodios[infl.divergencia_cpi_be.episodios.length - 1].resolucao}`
                 : "nenhum episódio aberto"}
@@ -222,18 +228,18 @@ export default function JurosMacro() {
         <h2>Trabalho <Selo p={p} bloco="claims" /></h2>
         <dl className="resumo">
           <dt>Claims iniciais</dt>
-          <dd>{num(p.trabalho.claims_iniciais.valor, 0)} (semana de {dia(p.trabalho.claims_iniciais.data)})</dd>
+          <dd>{num(p.trabalho.claims_iniciais?.valor, 0)} (semana de {dia(p.trabalho.claims_iniciais?.data)})</dd>
           <dt>Claims continuados</dt>
-          <dd>{num(p.trabalho.claims_continuados.valor, 0)} ({dia(p.trabalho.claims_continuados.data)})</dd>
+          <dd>{num(p.trabalho.claims_continuados?.valor, 0)} ({dia(p.trabalho.claims_continuados?.data)})</dd>
           <dt>Payroll</dt>
           <dd>
-            {sinal(p.trabalho.payrolls.var_mes_mil, 0)} mil no mês ·{" "}
-            {sinal(p.trabalho.payrolls.var_12m_mil, 0)} mil em 12 meses ({dia(p.trabalho.payrolls.data)})
+            {sinal(p.trabalho.payrolls?.var_mes_mil, 0)} mil no mês ·{" "}
+            {sinal(p.trabalho.payrolls?.var_12m_mil, 0)} mil em 12 meses ({dia(p.trabalho.payrolls?.data)})
           </dd>
           <dt>Desemprego</dt>
-          <dd>{num(p.trabalho.desemprego.valor, 1)}% · amplo (U6) {num(p.trabalho.u6.valor, 1)}%</dd>
+          <dd>{num(p.trabalho.desemprego?.valor, 1)}% · amplo (U6) {num(p.trabalho.u6?.valor, 1)}%</dd>
           <dt>Regra de Sahm</dt>
-          <dd>{num(p.trabalho.sahm.valor)} pp ({dia(p.trabalho.sahm.data)})</dd>
+          <dd>{num(p.trabalho.sahm?.valor)} pp ({dia(p.trabalho.sahm?.data)})</dd>
         </dl>
         {p.macro2.trabalho && (
           <dl className="resumo">
@@ -311,7 +317,7 @@ export default function JurosMacro() {
         {p.v8.credito_bancario && (
           <p>
             {p.v8.credito_bancario.leitura} Inadimplência{" "}
-            {num(p.v8.credito_bancario.inadimplencia.valor)}% · empréstimos bancários US${" "}
+            {num(p.v8.credito_bancario.inadimplencia?.valor)}% · empréstimos bancários US${" "}
             {num(p.v8.credito_bancario.emprestimos_usd_bi, 0)} bi (
             {dia(p.v8.credito_bancario.emprestimos_data)}).
           </p>
@@ -319,16 +325,16 @@ export default function JurosMacro() {
         <dl className="resumo">
           <dt>M2</dt>
           <dd>
-            US$ {num(p.v8.m2.valor, 0)} bi ({sinal(p.v8.m2.yoy_pct)}% em 12m, percentil{" "}
-            {num(p.v8.m2.percentil, 1)})
+            US$ {num(p.v8.m2?.valor, 0)} bi ({sinal(p.v8.m2?.yoy_pct)}% em 12m, percentil{" "}
+            {num(p.v8.m2?.percentil, 1)})
           </dd>
           <dt>Case-Shiller (nacional)</dt>
           <dd>
-            {num(p.v8.case_shiller.valor, 1)} ({sinal(p.v8.case_shiller.yoy_pct)}% em 12m,{" "}
-            {dia(p.v8.case_shiller.data)})
+            {num(p.v8.case_shiller?.valor, 1)} ({sinal(p.v8.case_shiller?.yoy_pct)}% em 12m,{" "}
+            {dia(p.v8.case_shiller?.data)})
           </dd>
           <dt>WTI</dt>
-          <dd>US$ {num(p.v8.wti.valor, 1)} (percentil {num(p.v8.wti.percentil, 1)})</dd>
+          <dd>US$ {num(p.v8.wti?.valor, 1)} (percentil {num(p.v8.wti?.percentil, 1)})</dd>
         </dl>
       </section>
 
@@ -339,19 +345,19 @@ export default function JurosMacro() {
           <dl className="resumo">
             <dt>Sahm</dt>
             <dd>
-              {num(p.recessao.sahm.valor)} pp (média 3m {num(p.recessao.sahm.media_3m)}% ×
-              mínima 12m {num(p.recessao.sahm.minima_12m)}%; gatilho 0,50) —{" "}
-              {p.recessao.sahm.sinaliza ? "SINALIZA" : "não sinaliza"}
+              {num(p.recessao.sahm?.valor)} pp (média 3m {num(p.recessao.sahm?.media_3m)}% ×
+              mínima 12m {num(p.recessao.sahm?.minima_12m)}%; gatilho 0,50) —{" "}
+              {p.recessao.sahm?.sinaliza ? "SINALIZA" : "não sinaliza"}
             </dd>
             <dt>Curva 3m–10a</dt>
-            <dd>{num(p.recessao.curva_3m10y.valor, 3)} pp ({dia(p.recessao.curva_3m10y.data)})</dd>
+            <dd>{num(p.recessao.curva_3m10y?.valor, 3)} pp ({dia(p.recessao.curva_3m10y?.data)})</dd>
             <dt>GDPNow (Atlanta Fed)</dt>
             <dd>
-              {num(p.recessao.gdpnow.valor, 1)}% ({p.recessao.gdpnow.trimestre}; lido em{" "}
-              {dia(p.recessao.gdpnow.lido_em)})
+              {num(p.recessao.gdpnow?.valor, 1)}% ({p.recessao.gdpnow?.trimestre}; lido em{" "}
+              {dia(p.recessao.gdpnow?.lido_em)})
             </dd>
             <dt>Produção industrial</dt>
-            <dd>{num(p.recessao.indpro.valor, 1)} ({sinal(p.recessao.indpro.var_3m_pct)}% em 3m)</dd>
+            <dd>{num(p.recessao.indpro?.valor, 1)} ({sinal(p.recessao.indpro?.var_3m_pct)}% em 3m)</dd>
             <dt>Sinais clássicos</dt>
             <dd>{p.recessao.sinais_classicos} de 5</dd>
           </dl>

@@ -61,8 +61,12 @@ export default function Valuation() {
           <dd>{num(v.fonte_status.ps_valor)} — congelado em {dia(v.fonte_status.ps_data)} <Selo p={p} bloco="valuacao_ps" /></dd>
           <dt>Prêmio de risco (ERP)</dt>
           <dd>
-            earnings yield {num(v.erp.ey_ttm_pct)}% − juro real {num(v.erp.juro_real_10y)}% ={" "}
-            {sinal(v.erp.erp_ttm_pp)} pp; pelo CAPE: {sinal(v.erp.erp_cape_pp)} pp
+            {v.erp ? (
+              <>
+                earnings yield {num(v.erp.ey_ttm_pct)}% − juro real {num(v.erp.juro_real_10y)}% ={" "}
+                {sinal(v.erp.erp_ttm_pp)} pp; pelo CAPE: {sinal(v.erp.erp_cape_pp)} pp
+              </>
+            ) : "— (juro real indisponível nesta rodada)"}
           </dd>
         </dl>
         <p className="discreto">{v.fonte_status.rotulo}. O CAPE mensal do cálculo próprio reproduz a coluna oficial do Shiller (conferência nos testes).</p>

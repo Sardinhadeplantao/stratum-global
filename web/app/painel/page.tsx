@@ -65,16 +65,16 @@ export default function PainelHoje() {
         <p>
           v1 <strong>{num(p.termometro, 1)}</strong> · v2 (com SKEW e spread Baa){" "}
           <strong>{num(p.termometro_v2, 1)}</strong> · v3 (7 subscores){" "}
-          <strong>{num(p.termometro_v3.valor, 1)}</strong>. Percentil de cada componente
+          <strong>{num(p.termometro_v3?.valor, 1)}</strong>. Percentil de cada componente
           contra o próprio histórico na janela comum desde{" "}
-          {dia(p.termometro_v2_detalhe.janela_desde)}; 100 = o mais estressado da janela.
+          {dia(p.termometro_v2_detalhe?.janela_desde)}; 100 = o mais estressado da janela.
         </p>
         <div className="tabela-rolagem">
           <table>
             <thead><tr><th>Componente (v2)</th><th>Percentil</th><th>Subscore (v3)</th><th>Valor</th></tr></thead>
             <tbody>
-              {Object.entries(p.termometro_v2_detalhe.componentes).map(([id, v], i) => {
-                const sub = Object.entries(p.termometro_v3.subscores)[i];
+              {Object.entries(p.termometro_v2_detalhe?.componentes ?? {}).map(([id, v], i) => {
+                const sub = Object.entries(p.termometro_v3?.subscores ?? {})[i];
                 return (
                   <tr key={id}>
                     <td>{ROTULOS_COMPONENTE[id] ?? id}</td>
@@ -94,14 +94,14 @@ export default function PainelHoje() {
       <section>
         <h2>Placar de risco do dia</h2>
         <p>
-          <strong>{p.painel.classificacao}</strong> — {p.painel.placar_piora} em piora,{" "}
-          {p.painel.placar_melhora} em melhora. {p.painel.leitura}
+          <strong>{p.painel?.classificacao}</strong> — {p.painel?.placar_piora} em piora,{" "}
+          {p.painel?.placar_melhora} em melhora. {p.painel?.leitura}
         </p>
         <div className="tabela-rolagem">
           <table>
             <thead><tr><th>Indicador</th><th>Valor</th><th>5 sessões</th><th>Status</th><th>Regra</th></tr></thead>
             <tbody>
-              {p.painel.indicadores.map((i) => (
+              {(p.painel?.indicadores ?? []).map((i) => (
                 <tr key={i.id}>
                   <td>{i.nome}</td>
                   <td>{typeof i.valor === "number" ? num(i.valor, 2) : (i.valor ?? "—")}</td>
@@ -375,7 +375,7 @@ export default function PainelHoje() {
       <section>
         <h2>Boletim factual e calendário</h2>
         <ul>
-          {p.boletim.itens.map((item, i) => (
+          {(p.boletim?.itens ?? []).map((item, i) => (
             <li key={i}>{item}</li>
           ))}
         </ul>
@@ -383,7 +383,7 @@ export default function PainelHoje() {
           <table>
             <thead><tr><th>Data</th><th>Evento</th><th>Tipo</th></tr></thead>
             <tbody>
-              {p.calendario.map((e) => (
+              {(p.calendario ?? []).map((e) => (
                 <tr key={`${e.data}-${e.evento}`}>
                   <td>{dia(e.data)}</td>
                   <td>{e.evento}</td>
@@ -401,12 +401,12 @@ export default function PainelHoje() {
 
       <section>
         <h2>De onde vem o stress</h2>
-        <p>{p.atribuicao.veredito}</p>
+        <p>{p.atribuicao?.veredito}</p>
         <div className="tabela-rolagem">
           <table>
             <thead><tr><th>Fonte</th><th>Score (0–100)</th></tr></thead>
             <tbody>
-              {p.atribuicao.fontes.map((fonte) => (
+              {(p.atribuicao?.fontes ?? []).map((fonte) => (
                 <tr key={fonte.id}><td>{fonte.rotulo}</td><td>{num(fonte.score, 1)}</td></tr>
               ))}
             </tbody>
@@ -420,7 +420,7 @@ export default function PainelHoje() {
           <table>
             <thead><tr><th>Nível</th><th>Atual</th><th>Distância</th><th>Atingido?</th></tr></thead>
             <tbody>
-              {p.niveis.map((n) => (
+              {(p.niveis ?? []).map((n) => (
                 <tr key={n.id}>
                   <td>{n.nome} ({num(n.nivel, n.nivel < 10 ? 1 : 0)})</td>
                   <td>{num(n.atual)}</td>
