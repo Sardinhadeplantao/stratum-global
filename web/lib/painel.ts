@@ -7,11 +7,14 @@ import path from "path";
 
 export type BlocoFrescor = {
   id: string;
-  rotulo: string;
+  bloco: string;
+  aba: string;
+  fonte: string;
   status: "verde" | "ambar" | "vermelho" | "pendente";
-  data_obs: string | null;
+  data: string | null;
+  cadencia: string;
   lag_real_dias: number | null;
-  lag_esperado_dias: number | null;
+  lag_esperado: string;
   detalhe: string | null;
 };
 
@@ -67,23 +70,96 @@ export type Painel = {
   };
   faixa: Record<string, { valor: number | null; delta_pct: number | null; delta: number | null }>;
   macro: Record<string, any>;
+  macro2: Record<string, any>;
   curva_juros: Record<string, any>;
   funding: Record<string, any>;
   inflacao: Record<string, any>;
   trabalho: Record<string, any>;
+  recessao: Record<string, any>;
+  recessao_profunda: Record<string, any>;
   valuacao: Record<string, any> | null;
   valuacao2: Record<string, any> | null;
   curva_vol: Record<string, any>;
   credito: Record<string, any>;
+  cross_asset: Record<string, any> | null;
+  contexto: Record<string, any> | null;
+  correlacao: Record<string, any> | null;
+  internos: Record<string, any> | null;
+  breadth: Record<string, any> | null;
+  fear_greed: Record<string, any> | null;
+  rrg: Record<string, any> | null;
+  rrg_extras: Record<string, any> | null;
+  rrg_cross: Record<string, any> | null;
   niveis: Record<string, any>[];
+  v8: Record<string, any>;
   fed_probs: Record<string, any>;
   juros: Record<string, any>;
+  cot: Record<string, any>[] | null;
+  cot_nq: Record<string, any> | null;
+  liqn: Record<string, any> | null;
+  ici: Record<string, any> | null;
+  cripto: Record<string, any> | null;
+  calendario: { data: string; evento: string; tipo: string; fonte: string }[];
+  boletim: { itens: string[] };
+  catalogo: EntradaCatalogo[];
   volatilidade: Record<string, any>;
   graficos: Record<string, [string, number][]>;
   avisos?: string[];
   sondas: { fonte: string; status: string | number; detalhe: string }[];
   pendentes_fase2: string[];
 };
+
+export type EntradaCatalogo = {
+  key: string;
+  nome: string;
+  categoria: string;
+  fonte: string;
+  freq: string;
+  data: string;
+  valor: number | null;
+  percentil: number | null;
+  var1: number | null;
+  var5: number | null;
+  spark: number[];
+  n_obs: number;
+  desde: string;
+};
+
+export type SerieDetalhe = {
+  key: string;
+  nome: string;
+  fonte: string;
+  freq: string;
+  categoria: string;
+  valor: number | null;
+  data: string;
+  percentil: number | null;
+  inicio: string;
+  fim: string;
+  n_obs: number;
+  semanal: [string, number][];
+  diario_2a: [string, number][];
+};
+
+/** Lê o detalhe de uma série (public/dados/series/<key>.json). */
+export function lerSerie(key: string): SerieDetalhe | null {
+  try {
+    const arquivo = path.join(process.cwd(), "public", "dados", "series", `${key}.json`);
+    return JSON.parse(fs.readFileSync(arquivo, "utf8")) as SerieDetalhe;
+  } catch {
+    return null;
+  }
+}
+
+/** Lista as chaves de série disponíveis para as páginas estáticas. */
+export function listarSeries(): string[] {
+  try {
+    const pasta = path.join(process.cwd(), "public", "dados", "series");
+    return fs.readdirSync(pasta).filter((a) => a.endsWith(".json")).map((a) => a.slice(0, -5));
+  } catch {
+    return [];
+  }
+}
 
 /** Lê o snapshot do painel; sem arquivo (nenhuma rodada ainda), devolve null. */
 export function lerPainel(): Painel | null {
