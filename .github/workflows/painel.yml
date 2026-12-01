@@ -6,7 +6,15 @@ on:
     - cron: "52 8 * * 1-5"    # 5h52 de Brasília: pega o que o FRED publica com um dia de atraso
   workflow_dispatch:
   push:
-    branches: ["claude/painel-mercado"]
+    branches: [main, "claude/painel-mercado"]
+    paths:
+      - "jobs/painel/**"
+      - "jobs/tests/painel/**"
+      - "jobs/stratum/migracoes/**"
+      - "web/app/painel/**"
+      - "web/components/painel/**"
+      - "web/lib/painel.ts"
+      - ".github/workflows/painel.yml"
 
 permissions: { contents: read, pages: write, id-token: write, actions: write }
 concurrency: { group: "painel-${{ github.ref }}", cancel-in-progress: false }
