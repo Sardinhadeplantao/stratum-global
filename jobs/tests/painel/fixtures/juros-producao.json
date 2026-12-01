@@ -1,0 +1,167 @@
+{
+ "juros": {
+  "data_referencia": "2026-12-01",
+  "fonte": "Yahoo Finance (ZQ*.CBT, SR3*.CME) — coleta automática do servidor",
+  "zq_strip": [
+   {
+    "contrato": "ZQX6",
+    "vencimento": "2026-11",
+    "preco": 96.1175,
+    "taxa_implicita": 3.882,
+    "data": "2026-11-30"
+   },
+   {
+    "contrato": "ZQZ6",
+    "vencimento": "2026-12",
+    "preco": 95.925,
+    "taxa_implicita": 4.075,
+    "data": "2026-12-01"
+   },
+   {
+    "contrato": "ZQF7",
+    "vencimento": "2027-01",
+    "preco": 95.835,
+    "taxa_implicita": 4.165,
+    "data": "2026-12-01"
+   },
+   {
+    "contrato": "ZQG7",
+    "vencimento": "2027-02",
+    "preco": 95.685,
+    "taxa_implicita": 4.315,
+    "data": "2026-12-01"
+   },
+   {
+    "contrato": "ZQH7",
+    "vencimento": "2027-03",
+    "preco": 95.605,
+    "taxa_implicita": 4.395,
+    "data": "2026-12-01"
+   },
+   {
+    "contrato": "ZQJ7",
+    "vencimento": "2027-04",
+    "preco": 95.51,
+    "taxa_implicita": 4.49,
+    "data": "2026-12-01"
+   },
+   {
+    "contrato": "ZQK7",
+    "vencimento": "2027-05",
+    "preco": 95.44,
+    "taxa_implicita": 4.56,
+    "data": "2026-12-01"
+   },
+   {
+    "contrato": "ZQM7",
+    "vencimento": "2027-06",
+    "preco": 95.37,
+    "taxa_implicita": 4.63,
+    "data": "2026-12-01"
+   },
+   {
+    "contrato": "ZQN7",
+    "vencimento": "2027-07",
+    "preco": 95.34,
+    "taxa_implicita": 4.66,
+    "data": "2026-12-01"
+   },
+   {
+    "contrato": "ZQQ7",
+    "vencimento": "2027-08",
+    "preco": 95.33,
+    "taxa_implicita": 4.67,
+    "data": "2026-12-01"
+   },
+   {
+    "contrato": "ZQU7",
+    "vencimento": "2027-09",
+    "preco": 95.325,
+    "taxa_implicita": 4.675,
+    "data": "2026-12-01"
+   },
+   {
+    "contrato": "ZQV7",
+    "vencimento": "2027-10",
+    "preco": 95.32,
+    "taxa_implicita": 4.68,
+    "data": "2026-12-01"
+   },
+   {
+    "contrato": "ZQX7",
+    "vencimento": "2027-11",
+    "preco": 95.345,
+    "taxa_implicita": 4.655,
+    "data": "2026-12-01"
+   },
+   {
+    "contrato": "ZQZ7",
+    "vencimento": "2027-12",
+    "preco": 95.365,
+    "taxa_implicita": 4.635,
+    "data": "2026-12-01"
+   }
+  ],
+  "sr3_strip": [
+   {
+    "contrato": "SR3Z6",
+    "vencimento": "2026-12",
+    "preco": 95.7025,
+    "taxa_implicita": 4.297,
+    "data": "2026-12-01"
+   },
+   {
+    "contrato": "SR3H7",
+    "vencimento": "2027-03",
+    "preco": 95.425,
+    "taxa_implicita": 4.575,
+    "data": "2026-12-01"
+   },
+   {
+    "contrato": "SR3M7",
+    "vencimento": "2027-06",
+    "preco": 95.285,
+    "taxa_implicita": 4.715,
+    "data": "2026-12-01"
+   },
+   {
+    "contrato": "SR3U7",
+    "vencimento": "2027-09",
+    "preco": 95.27,
+    "taxa_implicita": 4.73,
+    "data": "2026-12-01"
+   }
+  ],
+  "taxa_terminal_precificada": 4.68,
+  "taxa_terminal_vencimento": "2027-10",
+  "skew": 148.46,
+  "vix6m": 23.97
+ },
+ "fedwatch": {
+  "data": "2026-12-01",
+  "faixa_atual_bps": "375-400",
+  "fed_funds_efetivo": 3.88,
+  "fonte": "CME FedWatch derivada dos futuros ZQ (Yahoo Finance) — método de Kuttner: taxa do mês da reunião desembutida pelos dias até a reunião",
+  "derivado": {
+   "reuniao_data": "2026-12-09",
+   "faixa_atual_bps": "375-400",
+   "faixa_superior": 4,
+   "fed_funds_efetivo": 3.88,
+   "taxa_pre": 3.882,
+   "taxa_mes": 4.075,
+   "taxa_pos": 4.154,
+   "p_alta_25": 88.4,
+   "p_alta_50": 11.6,
+   "p_sem_mudanca": null,
+   "p_corte_25": null,
+   "contrato_mes": "ZQZ6",
+   "contrato_anterior": "ZQX6",
+   "fonte": "CME FedWatch derivada dos futuros ZQ (Yahoo Finance) — método de Kuttner: taxa do mês da reunião desembutida pelos dias até a reunião",
+   "data": "2026-12-01"
+  },
+  "leitura": [
+   "Reunião de 09/12/26: taxa implícita pós-reunião de 4,154% (contratos ZQX6 → ZQZ6), contra o ponto médio 3,875% da faixa atual 375-400."
+  ],
+  "probabilidades": []
+ }
+}
