@@ -258,8 +258,13 @@ def test_inflacao_estendida(snap2):
     aprox(linhas["PPI demanda final"]["gap"], 4.37, 0.15)
     div = infl["divergencia_cpi_be"]
     assert div["n_meses"] >= 280
-    aprox(div["atual"]["gap"], 1.6, 0.15)
-    aprox(div["atual"]["be"], 2.35, 0.05)
+    # "Atual" usa o BE diário corrente — o mesmo da tabela acima
+    # (correção de 01/12/2026: antes o texto citava a média mensal
+    # de outubro, 2,35, e a página mostrava dois gaps).
+    aprox(div["atual"]["gap"], 1.80, 0.1)
+    aprox(div["atual"]["be"], 2.15, 0.05)
+    aprox(div["atual"]["be_mes_media"], 2.35, 0.05)
+    assert div["atual"]["gap"] == linhas["CPI cheio"]["gap"]
     assert len(div["episodios"]) >= 6
 
 

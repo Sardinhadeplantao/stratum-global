@@ -212,9 +212,12 @@ export default function JurosMacro() {
             <p>
               Divergência CPI × BE10a: em {num(infl.divergencia_cpi_be.pct_divergente, 0)}%
               dos {infl.divergencia_cpi_be.n_meses} meses o gap passou de 1 pp; hoje o gap
-              é {sinal(infl.divergencia_cpi_be.atual?.gap)} pp (CPI{" "}
-              {num(infl.divergencia_cpi_be.atual?.cpi)}% × BE{" "}
-              {num(infl.divergencia_cpi_be.atual?.be)}%). Episódio atual:{" "}
+              é {sinal(infl.divergencia_cpi_be.atual?.gap)} pp (CPI 12m de{" "}
+              {dia(infl.divergencia_cpi_be.atual?.data)}:{" "}
+              {num(infl.divergencia_cpi_be.atual?.cpi)}% × BE10a de{" "}
+              {dia(infl.divergencia_cpi_be.atual?.be_data)}:{" "}
+              {num(infl.divergencia_cpi_be.atual?.be)}% — o mesmo BE da tabela
+              acima). Episódio atual (médias mensais do BE):{" "}
               {infl.divergencia_cpi_be.episodios.length
                 ? `desde ${dia(infl.divergencia_cpi_be.episodios[infl.divergencia_cpi_be.episodios.length - 1].inicio)} — ${infl.divergencia_cpi_be.episodios[infl.divergencia_cpi_be.episodios.length - 1].resolucao}`
                 : "nenhum episódio aberto"}

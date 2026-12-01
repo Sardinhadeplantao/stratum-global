@@ -407,7 +407,14 @@ def realizado_precificado(series_por_chave, ref, inflacao):
 
 
 def divergencia_cpi_be(series_por_chave, ref):
-    """Gap mensal CPI yoy − BE10y médio do mês; episódios de |gap|≥1pp."""
+    """Gap CPI yoy − BE10y; episódios de |gap|≥1pp em médias mensais.
+
+    O histórico e os episódios usam o BE médio do mês do CPI (o CPI é
+    mensal), mas o "atual" usa o BE diário corrente — o mesmo insumo
+    da tabela realizado×precificado. Sem isso a página mostrava dois
+    breakevens (média de outubro 2,35 no texto, diário 2,15 na
+    tabela) e dois gaps para o mesmo dia (defeito de 01/12/2026).
+    """
     cpi = dict(S.ate(series_por_chave.get("cpi", []), ref))
     be = S.ate(series_por_chave.get("t10yie", []), ref)
     if not cpi or not be:
@@ -437,6 +444,23 @@ def divergencia_cpi_be(series_por_chave, ref):
     def resumo(p):
         return {"data": p[0].isoformat(), "gap": S.arred(p[1], 2),
                 "cpi": S.arred(p[2], 2), "be": S.arred(p[3], 2)}
+    # "Atual": CPI yoy mais recente contra o BE10y diário corrente —
+    # o mesmo BE da tabela realizado×precificado (um número, uma
+    # fonte). A média mensal do BE fica declarada à parte.
+    be_corrente = _resumo(series_por_chave.get("t10yie", []), ref)
+    ultimo = pontos[-1]
+    if be_corrente["valor"] is not None:
+        atual = {"data": ultimo[0].isoformat(),
+                 "cpi": S.arred(ultimo[2], 2),
+                 "be": be_corrente["valor"],
+                 "be_data": be_corrente["data"],
+                 "gap": S.arred(ultimo[2] - be_corrente["valor"], 2),
+                 "be_mes_media": S.arred(ultimo[3], 2),
+                 "gap_mes_media": S.arred(ultimo[1], 2)}
+    else:
+        atual = {**resumo(ultimo), "be_data": None,
+                 "be_mes_media": S.arred(ultimo[3], 2),
+                 "gap_mes_media": S.arred(ultimo[1], 2)}
     episodios = []
     atual_ep = []
     for p in pontos:
@@ -475,7 +499,7 @@ def divergencia_cpi_be(series_por_chave, ref):
         "n_meses": n,
         "pct_divergente": S.arred(100.0 * divergente / n, 0),
         "pct_alinhado": S.arred(100.0 * alinhado / n, 0),
-        "atual": resumo(pontos[-1]),
+        "atual": atual,
         "maximo": resumo(max(pontos, key=lambda p: p[1])),
         "minimo": resumo(min(pontos, key=lambda p: p[1])),
         "episodios": [episodio(ep) for ep in episodios],

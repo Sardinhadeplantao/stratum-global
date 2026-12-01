@@ -384,3 +384,165 @@ def test_putcall_backfill_comeca_pelo_mais_recente(banco_painel, monkeypatch):
     assert dt.date(2023, 5, 4) not in datas  # já gravado não repete
     assert obs["painel_putcall"][-1] == (REF, 0.89)
     assert extra["obtidos"] == 900
+
+# ---------- acabamento Fase 2 (cheques das 20h20 de 01/12/2026) ----------
+
+def _series_cpi_be():
+    """CPI mensal (36 meses) + T10YIE diário com média ≠ último valor."""
+    cpi = []
+    nivel = 300.0
+    data = dt.date(2023, 11, 1)
+    for _ in range(36):
+        nivel *= 1.003
+        cpi.append((data, nivel))
+        data = dt.date(data.year + (data.month // 12), data.month % 12 + 1, 1)
+    # BE diário: outubro/2026 média 2,35 (20 dias a 2,35), novembro
+    # cai para 2,15 no fim — média do mês do CPI ≠ BE corrente.
+    be = []
+    dia = dt.date(2023, 11, 1)
+    while dia <= dt.date(2026, 11, 30):
+        if dia < dt.date(2026, 11, 1):
+            valor = 2.35
+        elif dia < dt.date(2026, 11, 20):
+            valor = 2.25
+        else:
+            valor = 2.15
+        be.append((dia, valor))
+        dia += dt.timedelta(days=1)
+    return {"cpi": cpi, "t10yie": be, "t5yie": [(dt.date(2026, 11, 30), 2.17)],
+            "t5yifr": [(dt.date(2026, 11, 30), 2.13)]}
+
+
+def test_divergencia_atual_usa_o_mesmo_be_da_tabela():
+    """Texto e tabela da aba Juros não podem mostrar dois breakevens.
+
+    Defeito de 01/12/2026: o parágrafo citava gap +1,60pp (BE médio
+    de outubro, 2,35) e a tabela +1,80pp (BE diário corrente, 2,15).
+    """
+    from painel.domain import macro2 as M2
+
+    series = _series_cpi_be()
+    ref = dt.date(2026, 11, 30)
+    div = M2.divergencia_cpi_be(series, ref)
+    assert div is not None
+    # yoy do CPI sintético: 1,003^12 − 1 ≈ 3,66%
+    inflacao = {"cpi": {"yoy": div["atual"]["cpi"], "data": "2026-10-01"}}
+    tabela = M2.realizado_precificado(series, ref, inflacao)
+    linha_cpi = tabela["linhas"][0]
+    assert div["atual"]["be"] == tabela["be10y"] == 2.15
+    assert div["atual"]["be_data"] == "2026-11-30"
+    assert div["atual"]["gap"] == linha_cpi["gap"]
+    # a base mensal segue declarada à parte (episódios são mensais)
+    assert div["atual"]["be_mes_media"] == pytest.approx(2.35)
+    assert div["atual"]["gap_mes_media"] != div["atual"]["gap"]
+
+
+def test_parse_quote_caps():
+    from painel.connectors import yahoo
+
+    dados = {"quoteResponse": {"result": [
+        {"symbol": "AAPL", "marketCap": 5103557279744},
+        {"symbol": "MSFT", "marketCap": 3530858430464},
+        {"symbol": "SEMCAP"},
+        {"symbol": "ZERO", "marketCap": 0},
+    ]}}
+    caps = yahoo.parse_quote_caps(dados)
+    assert caps == {"AAPL": 5103557279744.0, "MSFT": 3530858430464.0}
+    assert yahoo.parse_quote_caps({}) == {}
+
+
+def test_peso_tech_por_caps():
+    from painel.domain import breadth as BR
+
+    constituintes = [
+        {"ticker": "AAA", "setor": "Information Technology"},
+        {"ticker": "BBB", "setor": "Health Care"},
+        {"ticker": "CCC", "setor": "Information Technology"},
+    ]
+    caps = {"AAA": 3e12, "BBB": 1e12}  # CCC sem cap: fora, declarado
+    peso = BR.peso_tech_por_caps(constituintes, caps, REF)
+    assert peso["pct"] == pytest.approx(75.0)
+    assert peso["n_com_cik"] == 2
+    assert "Yahoo" in peso["fonte"]
+    assert BR.peso_tech_por_caps(constituintes, {}, REF) is None
+
+
+def _documentos_mapa(com_caps=True):
+    lista_sp = [
+        {"ticker": "AAA", "setor": "Information Technology"},
+        {"ticker": "BBB", "setor": "Health Care"},
+    ]
+    documentos = {"lista_sp": lista_sp, "lista_ndx": []}
+    if com_caps:
+        documentos["mktcap_por_ticker"] = {"AAA": 3.0e12, "BBB": 1.0e12}
+        documentos["mktcap_data"] = "2026-12-01"
+    return documentos
+
+
+def _series_mapa(series):
+    s = dict(series)
+    dias = [REF - dt.timedelta(days=i) for i in range(300, -1, -1)]
+    s["acao_aaa"] = [(d, 100.0 + i * 0.01) for i, d in enumerate(dias)]
+    s["acao_bbb"] = [(d, 50.0 + i * 0.005) for i, d in enumerate(dias)]
+    s["preco_aaa"] = s["acao_aaa"]
+    s["preco_bbb"] = s["acao_bbb"]
+    return s
+
+
+def test_mapa_recebe_pesos_do_yahoo_sem_edgar(series, registro_shiller,
+                                              strip_zq):
+    """Sem ações do EDGAR (403), o treemap usa o valor de mercado do
+    Yahoo e declara fonte/data/cobertura — áreas iguais com legenda
+    de proporcionalidade foi o defeito de 01/12/2026."""
+    s = _series_mapa(_series_com_shiller(series, registro_shiller))
+    snap = SNAP.montar_snapshot(s, strip_zq, COLETA_POS_FECHAMENTO,
+                                documentos=_documentos_mapa())
+    internos = snap["internos"]
+    caps = {i["t"]: i.get("mktcap_bi") for i in internos["mapa"]}
+    assert caps == {"AAA": 3000.0, "BBB": 1000.0}
+    pesos = internos["mapa_pesos"]
+    assert "Yahoo" in pesos["fonte"]
+    assert pesos["data"] == "2026-12-01"
+    assert pesos["n_com_peso"] == 2 and pesos["n_total"] == 2
+    # peso de tech também sai dos caps, com fonte declarada
+    assert internos["peso_tech"]["pct"] == pytest.approx(75.0)
+    assert "Yahoo" in internos["peso_tech"]["fonte"]
+
+
+def test_mapa_sem_pesos_declara_ausencia(series, registro_shiller, strip_zq):
+    s = _series_mapa(_series_com_shiller(series, registro_shiller))
+    snap = SNAP.montar_snapshot(s, strip_zq, COLETA_POS_FECHAMENTO,
+                                documentos=_documentos_mapa(com_caps=False))
+    pesos = snap["internos"]["mapa_pesos"]
+    assert pesos["fonte"] is None
+    assert pesos["n_com_peso"] == 0
+    assert all(i.get("mktcap_bi") is None
+               for i in snap["internos"]["mapa"])
+
+
+def test_mapa_caps_multiclasse_rateados_por_cik(series, registro_shiller,
+                                                strip_zq):
+    """GOOG/GOOGL: o Yahoo devolve o cap da companhia em cada classe;
+    o mapa rateia por CIK para não contar a Alphabet duas vezes."""
+    s = _series_mapa(_series_com_shiller(series, registro_shiller))
+    dias = [REF - dt.timedelta(days=i) for i in range(300, -1, -1)]
+    s["acao_ccc"] = [(d, 80.0 + i * 0.008) for i, d in enumerate(dias)]
+    s["preco_ccc"] = s["acao_ccc"]
+    documentos = {
+        "lista_sp": [
+            {"ticker": "AAA", "setor": "Information Technology",
+             "cik": "111"},
+            {"ticker": "BBB", "setor": "Health Care", "cik": "222"},
+            {"ticker": "CCC", "setor": "Information Technology",
+             "cik": "111"},
+        ],
+        "lista_ndx": [],
+        "mktcap_por_ticker": {"AAA": 3.0e12, "BBB": 1.0e12, "CCC": 3.0e12},
+        "mktcap_data": "2026-12-01",
+    }
+    snap = SNAP.montar_snapshot(s, strip_zq, COLETA_POS_FECHAMENTO,
+                                documentos=documentos)
+    caps = {i["t"]: i.get("mktcap_bi") for i in snap["internos"]["mapa"]}
+    assert caps == {"AAA": 1500.0, "BBB": 1000.0, "CCC": 1500.0}
+    # tech = AAA+CCC rateados = 3 tri de 4 tri
+    assert snap["internos"]["peso_tech"]["pct"] == pytest.approx(75.0)
