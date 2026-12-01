@@ -9,7 +9,7 @@ export const metadata = { title: "Catálogo de séries · Painel de Mercado" };
 export default function Catalogo() {
   const p = lerPainel();
   if (!p) return <SemRodada />;
-  const categorias = [...new Set(p.catalogo.map((c) => c.categoria))];
+  const categorias = [...new Set((p.catalogo ?? []).map((c) => c.categoria))];
   return (
     <main className="pagina">
       <CabecalhoPainel p={p} aba="/painel/catalogo/" />
@@ -32,7 +32,7 @@ export default function Catalogo() {
                   </tr>
                 </thead>
                 <tbody>
-                  {p.catalogo
+                  {(p.catalogo ?? [])
                     .filter((c) => c.categoria === categoria)
                     .map((c) => (
                       <tr key={c.key}>

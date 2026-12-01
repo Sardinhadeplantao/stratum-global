@@ -26,7 +26,7 @@ export default function SerieDetalhe({ params }: { params: { key: string } }) {
       </main>
     );
   }
-  const entrada = p.catalogo.find((c) => c.key === params.key);
+  const entrada = (p.catalogo ?? []).find((c) => c.key === params.key);
   return (
     <main className="pagina">
       <CabecalhoPainel p={p} aba="/painel/catalogo/" />

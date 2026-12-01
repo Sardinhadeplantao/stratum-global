@@ -165,10 +165,60 @@ export function listarSeries(): string[] {
 export function lerPainel(): Painel | null {
   try {
     const arquivo = path.join(process.cwd(), "public", "dados", "painel.json");
-    return JSON.parse(fs.readFileSync(arquivo, "utf8")) as Painel;
+    return normalizarPainel(JSON.parse(fs.readFileSync(arquivo, "utf8")));
   } catch {
     return null;
   }
+}
+
+/** Normaliza chaves ausentes: um snapshot de vintage anterior (ex.:
+ *  Fase 1, sem catálogo/breadth) não pode derrubar o build do site —
+ *  bloco que falta vira vazio/null e a página mostra "sem dado".
+ *  Sem meta/frescor não é um snapshot do painel: devolve null. */
+export function normalizarPainel(bruto: unknown): Painel | null {
+  if (!bruto || typeof bruto !== "object") return null;
+  const parcial = bruto as Partial<Painel>;
+  if (!parcial.meta || !Array.isArray(parcial.frescor)) return null;
+  return {
+    catalogo: [],
+    calendario: [],
+    boletim: { itens: [] },
+    sondas: [],
+    avisos: [],
+    pendentes_fase2: [],
+    graficos: {},
+    niveis: [],
+    macro: {},
+    macro2: {},
+    curva_juros: {},
+    funding: {},
+    inflacao: {},
+    trabalho: {},
+    recessao: {},
+    recessao_profunda: null,
+    curva_vol: {},
+    credito: {},
+    v8: {},
+    fed_probs: {},
+    juros: {},
+    volatilidade: {},
+    faixa: {},
+    cross_asset: null,
+    contexto: null,
+    correlacao: null,
+    internos: null,
+    breadth: null,
+    fear_greed: null,
+    rrg: null,
+    rrg_extras: null,
+    rrg_cross: null,
+    cot: null,
+    cot_nq: null,
+    liqn: null,
+    ici: null,
+    cripto: null,
+    ...parcial,
+  } as Painel;
 }
 
 /** Número em pt-BR com casas fixas; n/d vira "—". */

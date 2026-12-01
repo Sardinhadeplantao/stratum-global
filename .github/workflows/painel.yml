@@ -81,14 +81,29 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
 
       # Números-chave da rodada no log público do run (conferência de
-      # paridade sem precisar baixar artefato). Antes do build do site:
-      # os números aparecem mesmo se o build falhar.
+      # paridade sem precisar baixar artefato). Roda SEMPRE (inclusive
+      # na main e após falha): se a rodada quebrou, publica o
+      # traceback resumido de rodada-erro.txt como anotação — a falha
+      # de produção de 01/12/2026 ficou sem diagnóstico público.
       - name: Conferência da rodada (números-chave)
-        if: github.ref != 'refs/heads/main'
+        if: always()
         run: |
           python3 - <<'PY'
-          import json
-          p = json.load(open("web/public/dados/painel.json"))
+          import json, os
+          caminho = "web/public/dados/painel.json"
+          erro = "web/public/dados/rodada-erro.txt"
+          if not os.path.exists(caminho):
+              print("::error title=Conferência da rodada::painel.json não foi gerado nesta rodada")
+              if os.path.exists(erro):
+                  texto = open(erro, encoding="utf-8").read()
+                  for linha in texto.strip().splitlines()[-15:]:
+                      print(f"::error title=Rodada do painel falhou::{linha}")
+                  resumo = os.environ.get("GITHUB_STEP_SUMMARY")
+                  if resumo:
+                      with open(resumo, "a") as f:
+                          f.write("## Rodada do painel falhou\n\n```\n" + texto + "\n```\n")
+              raise SystemExit(0)
+          p = json.load(open(caminho))
           v2 = p.get("valuacao2") or {}
           bandas = v2.get("ndx_bandas") or {}
           estado = v2.get("ndx_estado") or {}
