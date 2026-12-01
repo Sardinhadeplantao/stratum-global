@@ -250,7 +250,9 @@ def _agregar_ndx(engine, series, agora, limite):
     # Caixa de tempo: a SEC limita por IP e o egress dos runners é
     # compartilhado — a varredura processa o que der em ~8 min (NDX
     # primeiro) e o cache de 7 dias acumula a cobertura entre rodadas.
-    prazo = agora + dt.timedelta(minutes=8)
+    # O prazo conta do início DESTA coleta (a rodada já gastou minutos
+    # nos coletores anteriores).
+    prazo = dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=8)
     adiados = 0
     for c in lista_ndx:
         if dt.datetime.now(dt.timezone.utc) > prazo:
