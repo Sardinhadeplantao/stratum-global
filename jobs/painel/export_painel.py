@@ -31,11 +31,14 @@ def escrever(payload, caminho):
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump({"key": chave, **detalhe}, f, ensure_ascii=False)
             os.replace(tmp, destino)
-        with open(os.path.join(pasta or ".", "catalogo.json"), "w",
-                  encoding="utf-8") as f:
-            json.dump({"refDate": payload["meta"]["refDate"],
-                       "series": payload.get("catalogo") or []},
-                      f, ensure_ascii=False)
+    # catalogo.json sempre (mesmo sem detalhes: snapshot antigo pode
+    # não ter _series_detalhe — o contrato do site não pode depender
+    # da vintage do snapshot).
+    with open(os.path.join(pasta or ".", "catalogo.json"), "w",
+              encoding="utf-8") as f:
+        json.dump({"refDate": payload["meta"]["refDate"],
+                   "series": payload.get("catalogo") or []},
+                  f, ensure_ascii=False)
     try:
         from . import agora as AGORA
         agora = AGORA.montar_agora(payload)

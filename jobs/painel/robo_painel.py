@@ -207,7 +207,10 @@ def _edgar_empresa(engine, cik, com_lucro, agora):
     fonte = f"edgar_{cik}"
     cache = db_painel.ultima_coleta_bruta(engine, fonte)
     if cache and cache.get("coletado_em"):
-        idade = (agora - cache["coletado_em"]).days
+        coletado = cache["coletado_em"]
+        if coletado.tzinfo is None:  # banco guarda UTC sem fuso
+            coletado = coletado.replace(tzinfo=dt.timezone.utc)
+        idade = (agora - coletado).days
         if idade < 7 and (cache["payload"].get("trimestres") or not com_lucro):
             return cache["payload"]
     documento = {"cik": cik, "trimestres": [], "acoes": []}
@@ -514,12 +517,53 @@ def rodada(engine, banco="temporario", exportar_para=None, agora=None):
         raise
 
 
+def _traceback_publico(e):
+    """Traceback resumido e sem segredos, para anotação pública do run."""
+    import traceback
+
+    texto = "".join(traceback.format_exception(type(e), e, e.__traceback__))
+    for nome in ("FRED_API_KEY", "LIQN_API_KEY", "SUPABASE_SENHA",
+                 "DATABASE_URL"):
+        valor = os.environ.get(nome)
+        if valor:
+            texto = texto.replace(valor, "***")
+    return texto[-4000:]
+
+
 def main():
     banco = os.environ.get("PAINEL_BANCO", "temporario")
     url = config.endereco_do_banco() if banco == "permanente" else None
     engine = db.conectar(url)
     destino = os.environ.get("PAINEL_EXPORT", "web/public/dados/painel.json")
-    relatorio = rodada(engine, banco=banco, exportar_para=destino)
+    try:
+        relatorio = rodada(engine, banco=banco, exportar_para=destino)
+    except Exception as e:
+        # Diagnóstico público: a falha de produção de 01/12/2026 ficou
+        # sem log visível sem login. O traceback (sem segredos) vai
+        # para o stderr, para a anotação do run e para rodada-erro.txt
+        # ao lado do painel.json (o passo de conferência o publica).
+        texto = _traceback_publico(e)
+        print("=== Rodada do painel FALHOU ===", file=sys.stderr)
+        print(texto, file=sys.stderr)
+        primeira = texto.strip().splitlines()[-1] if texto.strip() else "?"
+        print(f"::error title=Rodada do painel falhou::{primeira}")
+        try:
+            pasta = os.path.dirname(destino) or "."
+            os.makedirs(pasta, exist_ok=True)
+            with open(os.path.join(pasta, "rodada-erro.txt"), "w",
+                      encoding="utf-8") as f:
+                f.write(texto)
+        except OSError:
+            pass
+        resumo = os.environ.get("GITHUB_STEP_SUMMARY")
+        if resumo:
+            try:
+                with open(resumo, "a", encoding="utf-8") as f:
+                    f.write("## Rodada do painel falhou\n\n```\n"
+                            + texto + "\n```\n")
+            except OSError:
+                pass
+        return 1
     print("=== Conferência da rodada do painel ===")
     print(f"rodada {relatorio['rodada_id']} · refDate {relatorio['refDate']} "
           f"· situação {relatorio['situacao']}")

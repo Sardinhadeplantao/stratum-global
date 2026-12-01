@@ -241,3 +241,112 @@ def test_shiller_nao_rebaixa_registro(banco_painel, monkeypatch,
     obs, extra = robo_painel._coletar_shiller(engine)
     assert obs["painel_shiller_lucro"][-1] == (dt.date(2026, 9, 1), 295.5184)
     assert extra["tentativas"]
+
+
+# --- Correção pós-merge Fase 2 (01/12/2026, noite) -----------------------
+# A primeira rodada de PRODUÇÃO da Fase 2 morreu em segundos:
+# garantir_fontes_e_series gravava a fonte painel_cripto com
+# pais="global" (6 caracteres) numa coluna String(3) — o Postgres
+# rejeita (StringDataRightTruncation), o SQLite das branches ignora.
+# E o build do site quebrava com o snapshot da Fase 1 (sem catalogo).
+# Estes testes exercitam o caminho que só a produção tinha: banco
+# permanente com estado da Fase 1 + limites de VARCHAR do Postgres.
+
+
+def test_validar_larguras_pega_varchar_estourado():
+    from painel import db_painel
+    with pytest.raises(ValueError, match=r"fonte\.pais"):
+        db_painel._validar_larguras(db.fonte, {"pais": "global"})
+    db_painel._validar_larguras(db.fonte, {"pais": "USA", "nome": "x" * 500})
+
+
+def test_garantir_respeita_limites_varchar():
+    """Tudo que garantir grava cabe nas colunas (Postgres rejeitaria)."""
+    from painel import db_painel, fontes as FONTES
+    from sqlalchemy import select
+
+    engine = create_engine("sqlite://")
+    db.preparar(engine)
+    extras = robo_painel._series_zq_extra(dt.date(2026, 12, 1))
+    extras += FONTES.series_constituintes(["BRK.B", "AAPL", "BF.B"])
+    db_painel.garantir_fontes_e_series(engine, extras)
+    with engine.connect() as c:
+        for tabela in (db.fonte, db.serie):
+            linhas = c.execute(select(tabela)).mappings().all()
+            assert linhas
+            for linha in linhas:
+                for coluna in tabela.columns:
+                    limite = getattr(coluna.type, "length", None)
+                    valor = linha[coluna.name]
+                    if isinstance(valor, str) and limite:
+                        assert len(valor) <= limite, (
+                            f"{tabela.name}.{coluna.name}={valor!r} "
+                            f"({len(valor)} > {limite})")
+
+
+def _anterior_fase1(series, registro_shiller, strip_zq):
+    """Snapshot no formato da Fase 1: sem as chaves da Fase 2."""
+    snap = SNAP.montar_snapshot(_series_com_shiller(series, registro_shiller),
+                                strip_zq, COLETA)
+    for chave in ("catalogo", "_series_detalhe", "breadth", "internos",
+                  "fear_greed", "cot", "cot_nq", "liqn", "ici", "cripto",
+                  "cross_asset", "contexto", "correlacao", "rrg",
+                  "rrg_extras", "rrg_cross", "macro2",
+                  "recessao_profunda", "calendario", "boletim",
+                  "pendentes_fase2"):
+        snap.pop(chave, None)
+    snap["meta"]["fase"] = "Fase 1"
+    return snap
+
+
+def test_rodada_sobre_estado_fase1(series, registro_shiller, strip_zq,
+                                   monkeypatch, tmp_path):
+    """Rodada completa sobre banco semeado como a produção da Fase 1:
+    esquema 0010, séries e snapshot antigos. A rodada migra (0011),
+    faz upsert sobre as linhas existentes, lê o snapshot antigo como
+    `anterior` e grava o novo — sem quebrar."""
+    from painel import db_painel, fontes as FONTES
+    from painel.connectors import sondas
+
+    engine = create_engine("sqlite://")
+    db.preparar(engine, ate="0010")
+    assert db.versao_do_banco(engine) == "0010"
+    db_painel.garantir_fontes_e_series(engine)
+    rid = db_painel.abrir_rodada(engine, "permanente")
+
+    por_chave = FONTES.por_chave()
+    obs = {}
+    for chave, serie in _series_com_shiller(series, registro_shiller).items():
+        if chave in por_chave:
+            obs[por_chave[chave]["id"]] = [(d, v) for d, v in serie
+                                           if v is not None]
+    for (ano, mes), item in strip_zq.items():
+        obs[FONTES.id_zq(ano, mes)] = [(item["data"], item["preco"])]
+    db_painel.gravar_observacoes(engine, obs, rid, dt.datetime(2026, 12, 1, 16, 9))
+    anterior = _anterior_fase1(series, registro_shiller, strip_zq)
+    db_painel.gravar_snapshot(engine, REF, anterior, rid)
+    db_painel.fechar_rodada(engine, rid, "ok")
+
+    monkeypatch.setattr(robo_painel, "COLETORES", [])
+    monkeypatch.setattr(robo_painel, "_coletar_constituintes",
+                        lambda engine, hoje, limite: ({}, {}))
+    monkeypatch.setattr(robo_painel, "_coletar_putcall",
+                        lambda engine, limite: ({}, {}))
+    monkeypatch.setattr(robo_painel, "_coletar_documentos",
+                        lambda engine, hoje: {})
+    monkeypatch.setattr(robo_painel, "_agregar_ndx",
+                        lambda engine, series, agora, limite: ({}, {}))
+    monkeypatch.setattr(sondas, "todas", lambda: [])
+
+    destino = str(tmp_path / "painel.json")
+    rel = robo_painel.rodada(engine, banco="permanente",
+                             exportar_para=destino, agora=COLETA)
+    assert db.versao_do_banco(engine) == "0011"
+    assert rel["refDate"] == "2026-11-30"
+    novo = db_painel.ultimo_snapshot(engine)
+    assert novo["meta"]["refDate"] == "2026-11-30"
+    assert novo["valuacao"]["pe"]["valor"] == pytest.approx(24.8537, abs=0.01)
+    status = {b["id"]: b["status"] for b in novo["frescor"]}
+    assert "pendente" not in status.values()
+    assert (tmp_path / "painel.json").exists()
+    assert (tmp_path / "catalogo.json").exists()

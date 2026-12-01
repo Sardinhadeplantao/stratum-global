@@ -52,7 +52,7 @@ FONTES_PAINEL = [
          controlador_nome="Robert J. Shiller / Yale University (registro público de preços, dividendos e lucros)",
          controlador_fonte="http://www.econ.yale.edu/~shiller/data.htm"),
     dict(id="painel_cripto", nome="Painel: cripto (alternative.me + CoinGecko)",
-         tipo="dados", pais="global", idioma="en",
+         tipo="dados", pais=None, idioma="en",
          url="https://api.alternative.me/fng/",
          criterio="Fear & Greed cripto e dominância BTC do Painel de Mercado (Fase 2).",
          nivel=3, controle="privado", controlador="grupo:alternative-me",
@@ -108,12 +108,31 @@ UNIDADES = {
 }
 
 
+def _validar_larguras(tabela, linha):
+    """Falha cedo e legível se um texto não cabe na coluna.
+
+    O SQLite (banco temporário das branches) ignora o limite de
+    VARCHAR; o Postgres de produção rejeita — foi assim que
+    pais="global" (6) numa coluna String(3) derrubou a primeira
+    rodada de produção da Fase 2 sem nenhuma branch perceber
+    (01/12/2026). Validar aqui faz a branch enxergar o mesmo erro.
+    """
+    for coluna in tabela.columns:
+        valor = linha.get(coluna.name)
+        limite = getattr(coluna.type, "length", None)
+        if isinstance(valor, str) and limite and len(valor) > limite:
+            raise ValueError(
+                f"{tabela.name}.{coluna.name}: {valor!r} tem "
+                f"{len(valor)} caracteres, limite {limite}")
+
+
 def _upsert_escopado(conexao, tabela, linha):
     """Insere ou atualiza UMA linha por id — nunca toca outras linhas.
 
     A coluna `ativa` só é gravada na inserção (False); atualizações não a
     tocam, para não brigar com o `gravar_*` do Stratum.
     """
+    _validar_larguras(tabela, linha)
     from sqlalchemy.dialects import postgresql, sqlite
     dialeto = postgresql if conexao.dialect.name == "postgresql" else sqlite
     stmt = dialeto.insert(tabela).values(linha)
