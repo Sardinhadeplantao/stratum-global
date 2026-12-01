@@ -186,6 +186,16 @@ def carregar_series(engine):
     return series, strip
 
 
+def max_data_serie(engine, serie_id):
+    """Data da observação mais recente da série, ou None."""
+    with engine.connect() as c:
+        linha = c.execute(
+            select(db.observacao.c.data)
+            .where(db.observacao.c.serie_id == serie_id)
+            .order_by(db.observacao.c.data.desc()).limit(1)).first()
+    return linha[0] if linha else None
+
+
 def gravar_snapshot(engine, ref_date, payload, rodada_id):
     with engine.begin() as c:
         c.execute(db.painel_snapshot.insert().values(

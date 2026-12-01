@@ -23,6 +23,30 @@ from . import series as S
 
 PS_CONGELADO = {"valor": 3.41, "data": "2026-11-20"}
 
+# Trava de sanidade (correção de 01/12/2026): o registro do Shiller
+# publica o lucro com ~2 meses de atraso. Se o lucro mais fresco do
+# arquivo obtido estiver mais velho que este limite em relação ao
+# refDate, o arquivo está indisponível/atrasado (ex.: a reserva de
+# Yale, parada em 2023) e o valuation NÃO é recalculado — número
+# errado nunca sai como corrente.
+LIMITE_ATRASO_LUCRO_MESES = 4
+
+
+def mes_lucro_e_atraso(registro, ref):
+    """(mês do lucro mais fresco, atraso em meses até o refDate)."""
+    validos = [r for r in registro if r[3] and r[3] > 0]
+    if not validos:
+        return None, None
+    mes = validos[-1][0]
+    atraso = (ref.year - mes.year) * 12 + (ref.month - mes.month)
+    return mes, atraso
+
+
+def lucro_defasado(registro, ref):
+    """True se o registro não sustenta um valuation corrente no refDate."""
+    mes, atraso = mes_lucro_e_atraso(registro, ref)
+    return mes is None or atraso > LIMITE_ATRASO_LUCRO_MESES
+
 
 def _meses_entre(inicio, fim):
     """Lista de datas (dia 1) de inicio a fim, mês a mês."""
@@ -154,6 +178,7 @@ def bloco_valuation(registro, spx, real10y, cpi_fred, ref):
             "rotulo": rotulo,
             "lucro_mes": lucro_mes_str,
             "preco_data": data_preco.isoformat(),
+            "preservado": False,
             "ps_data": PS_CONGELADO["data"],
             "ps_congelado": True,
             "ps_valor": PS_CONGELADO["valor"],

@@ -41,6 +41,13 @@ export default function Valuation() {
 
       <section>
         <h2>S&P 500 — cálculo próprio (Shiller) <Selo p={p} bloco="valuacao" /></h2>
+        {v.fonte_status?.preservado && (
+          <p className="aviso-atraso" role="alert">
+            {v.fonte_status.aviso} Os valores abaixo são os últimos bons
+            calculados (preço de {dia(v.fonte_status.preco_data)}), não um
+            cálculo de hoje.
+          </p>
+        )}
         <dl className="resumo">
           <dt>P/E (12 meses)</dt>
           <dd>{num(v.pe.valor, 4)} (percentil {num(v.pe.percentil, 1)})</dd>

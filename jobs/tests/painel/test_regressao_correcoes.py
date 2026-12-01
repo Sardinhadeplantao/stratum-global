@@ -1,0 +1,243 @@
+# -*- coding: utf-8 -*-
+"""Regressões das correções pós-merge de 01/12/2026.
+
+Defeito 1: a rodada de produção calculou valuation com o arquivo de
+Yale (lucro de jun/2023 → P/E 40,80) porque o link do shillerdata.com
+é relativo ao protocolo e o download falhava sem esquema. Correções:
+extração absolutiza a URL, trava de sanidade preserva/suspende o
+valuation com arquivo velho, e o banco nunca rebaixa o registro.
+
+Defeito 2: a rodada intradiária das 12:52 BRT gerou refDate do dia
+com a barra parcial como fechamento (VRP −11,39). Correção: refDate
+é o último pregão encerrado e a barra parcial não entra nos cálculos
+de fechamento.
+"""
+import datetime as dt
+
+import pytest
+from sqlalchemy import create_engine
+
+from painel import robo_painel, snapshot as SNAP
+from painel.connectors import shiller
+from painel.domain import calendario as CAL, valuation as VAL
+from painel_fx import COLETA, REF, registro_shiller, series, strip_zq  # noqa: F401
+from stratum import db
+
+UTC = dt.timezone.utc
+# 01/12/2026 15:52Z = 10:52 ET (sessão aberta) — a rodada do defeito 2.
+COLETA_INTRADAY = dt.datetime(2026, 12, 1, 15, 52, tzinfo=UTC)
+# 01/12/2026 22:00Z = 17:00 ET (sessão encerrada).
+COLETA_POS_FECHAMENTO = dt.datetime(2026, 12, 1, 22, 0, tzinfo=UTC)
+
+
+def _series_com_shiller(series, registro):
+    s = {c: [(d, v) for d, v in serie if d <= REF]
+         for c, serie in series.items()}
+    s["shiller_preco"] = [(d, p) for d, p, *_ in registro if p]
+    s["shiller_dividendo"] = [(d, dv) for d, _, dv, *_ in registro if dv]
+    s["shiller_lucro"] = [(d, e) for d, _, _, e, *_ in registro if e]
+    s["shiller_cpi"] = [(d, c) for d, _, _, _, c, _ in registro if c]
+    s["shiller_cape"] = [(d, cp) for d, *_, cp in registro if cp]
+    return s
+
+
+def _registro_yale(registro):
+    """Arquivo velho tipo Yale: preço até set/2023, lucro até jun/2023."""
+    saida = []
+    for d, p, dv, e, cpi, cape in registro:
+        if d > dt.date(2023, 9, 1):
+            continue
+        saida.append((d, p, dv, e if d <= dt.date(2023, 6, 1) else None,
+                      cpi, cape))
+    return saida
+
+
+# ---------- defeito 2: sessão encerrada e barra parcial ----------
+
+def test_ultimo_pregao_encerrado_intraday():
+    # 10:52 ET de 01/12: a sessão de hoje não encerrou → referência 30/11
+    assert CAL.ultimo_pregao_encerrado(COLETA_INTRADAY) == REF
+    # 08:32 ET (coleta da produção de referência) → 30/11
+    assert CAL.ultimo_pregao_encerrado(COLETA) == REF
+    # 17:00 ET: sessão encerrada → 01/12
+    assert CAL.ultimo_pregao_encerrado(COLETA_POS_FECHAMENTO) == dt.date(2026, 12, 1)
+    # 16:03 ET: dentro da margem de 5 min → ainda 30/11
+    margem = dt.datetime(2026, 12, 1, 21, 3, tzinfo=UTC)
+    assert CAL.ultimo_pregao_encerrado(margem) == REF
+    # meio-pregão 27/11 fecha 13:00 ET: 13:30 ET já conta como encerrado
+    meio = dt.datetime(2026, 11, 27, 18, 30, tzinfo=UTC)
+    assert CAL.ultimo_pregao_encerrado(meio) == dt.date(2026, 11, 27)
+    # Thanksgiving de manhã: referência segue 25/11
+    feriado = dt.datetime(2026, 11, 26, 15, 0, tzinfo=UTC)
+    assert CAL.ultimo_pregao_encerrado(feriado) == dt.date(2026, 11, 25)
+
+
+def test_ref_date_com_agora_ignora_barra_parcial():
+    # mesmo com dado datado de hoje, intradiário não avança a referência
+    assert CAL.ref_date(dt.date(2026, 12, 1), dt.date(2026, 12, 1),
+                        agora=COLETA_INTRADAY) == REF
+    assert CAL.ref_date(dt.date(2026, 12, 1), dt.date(2026, 12, 1),
+                        agora=COLETA_POS_FECHAMENTO) == dt.date(2026, 12, 1)
+
+
+def test_snapshot_intraday_descarta_barra_parcial(series, registro_shiller,
+                                                   strip_zq):
+    s = _series_com_shiller(series, registro_shiller)
+    hoje = dt.date(2026, 12, 1)
+    # barra parcial da sessão corrente (valores bem diferentes do fecho)
+    for chave, parcial in (("spx", 7500.0), ("vix", 25.0), ("vix3m", 24.0),
+                           ("move", 110.0), ("hyg", 70.0), ("tnx", 5.10)):
+        s[chave] = s[chave] + [(hoje, parcial)]
+    snap = SNAP.montar_snapshot(s, strip_zq, COLETA_INTRADAY)
+    assert snap["meta"]["refDate"] == "2026-11-30"
+    assert snap["volatilidade"]["vrp"]["vrp"] == pytest.approx(-9.85, abs=0.01)
+    assert snap["valuacao"]["pe"]["valor"] == pytest.approx(24.8537, abs=0.0005)
+    assert snap["valuacao"]["cape"]["valor"] == pytest.approx(38.0631, abs=0.0005)
+    assert snap["faixa"]["spx"]["valor"] == pytest.approx(7344.73, abs=0.01)
+    assert snap["termometro"] == pytest.approx(60.8, abs=0.05)
+    # o FedWatch segue intradiário por natureza, datado
+    assert snap["fed_probs"]["cme_derivado"] == pytest.approx(88.4, abs=0.05)
+
+
+def test_snapshot_apos_fechamento_avanca_refdate(series, registro_shiller,
+                                                 strip_zq):
+    s = _series_com_shiller(series, registro_shiller)
+    hoje = dt.date(2026, 12, 1)
+    for chave in list(s):
+        if s[chave] and s[chave][-1][0] == REF:
+            s[chave] = s[chave] + [(hoje, s[chave][-1][1])]
+    snap = SNAP.montar_snapshot(s, strip_zq, COLETA_POS_FECHAMENTO)
+    assert snap["meta"]["refDate"] == "2026-12-01"
+    assert snap["valuacao"]["pe"]["valor"] == pytest.approx(24.8537, abs=0.0005)
+
+
+def test_filtro_de_fechamentos_do_robo():
+    hoje = dt.date(2026, 12, 1)
+    obs = {
+        "painel_spx": [(REF, 7344.73), (hoje, 7500.0)],
+        "painel_zq_2026_12": [(REF, 95.9), (hoje, 95.925)],
+        "painel_hy_oas": [(dt.date(2026, 11, 27), 3.68), (hoje, 3.70)],
+    }
+    filtrado = robo_painel._filtrar_fechamentos(obs, REF, hoje)
+    assert filtrado["painel_spx"] == [(REF, 7344.73)]
+    assert filtrado["painel_hy_oas"] == [(dt.date(2026, 11, 27), 3.68)]
+    # ZQ intradiário fica, datado
+    assert filtrado["painel_zq_2026_12"] == [(REF, 95.9), (hoje, 95.925)]
+
+
+# ---------- defeito 1: Shiller velho e trava de sanidade ----------
+
+def test_limite_de_atraso_do_lucro(registro_shiller):
+    def com_lucro_ate(mes):
+        return [(d, p, dv, e if d <= mes else None, cpi, cape)
+                for d, p, dv, e, cpi, cape in registro_shiller]
+    # lucro de jul/2026 no refDate 30/11: atraso 4 → ainda calcula
+    assert VAL.lucro_defasado(com_lucro_ate(dt.date(2026, 7, 1)), REF) is False
+    # lucro de jun/2026: atraso 5 → trava
+    assert VAL.lucro_defasado(com_lucro_ate(dt.date(2026, 6, 1)), REF) is True
+    # arquivo Yale (lucro jun/2023): trava
+    assert VAL.lucro_defasado(_registro_yale(registro_shiller), REF) is True
+    assert VAL.lucro_defasado([], REF) is True
+
+
+def test_valuation_preserva_com_arquivo_velho(series, registro_shiller,
+                                              strip_zq):
+    bom = SNAP.montar_snapshot(_series_com_shiller(series, registro_shiller),
+                               strip_zq, COLETA)
+    assert bom["valuacao"]["pe"]["valor"] == pytest.approx(24.8537, abs=0.0005)
+    assert bom["valuacao"]["fonte_status"]["preservado"] is False
+
+    velho = _registro_yale(registro_shiller)
+    snap = SNAP.montar_snapshot(_series_com_shiller(series, velho),
+                                strip_zq, COLETA, anterior=bom)
+    # nunca o número errado (40,80): preserva os valores bons de 30/11
+    assert snap["valuacao"]["pe"]["valor"] == pytest.approx(24.8537, abs=0.0005)
+    assert snap["valuacao"]["cape"]["valor"] == pytest.approx(38.0631, abs=0.0005)
+    fs = snap["valuacao"]["fonte_status"]
+    assert fs["preservado"] is True
+    assert fs["lucro_mes"] == "2026-09"
+    assert "preservados" in fs["aviso"]
+    assert any("preservados" in a for a in snap["avisos"])
+    assert snap["valuacao2"]["sp_bandas"]["piso_preco"] == pytest.approx(
+        6690.55, abs=0.5)
+    status = {b["id"]: b["status"] for b in snap["frescor"]}
+    assert status["valuacao"] == "vermelho"
+    assert status["bandas_sp"] == "vermelho"
+    detalhe = next(b["detalhe"] for b in snap["frescor"]
+                   if b["id"] == "valuacao")
+    assert "Shiller" in detalhe
+
+
+def test_valuation_suspenso_sem_anterior_bom(series, registro_shiller,
+                                             strip_zq):
+    velho = _registro_yale(registro_shiller)
+    snap = SNAP.montar_snapshot(_series_com_shiller(series, velho),
+                                strip_zq, COLETA, anterior=None)
+    assert snap["valuacao"] is None
+    assert snap["valuacao2"] is None
+    status = {b["id"]: b["status"] for b in snap["frescor"]}
+    assert status["valuacao"] == "vermelho"
+    assert any("suspenso" in a for a in snap["avisos"])
+
+    # anterior também velho (o snapshot ruim da primeira rodada) não
+    # serve de preservação: número errado não se perpetua
+    anterior_ruim = {
+        "meta": {"refDate": "2026-12-01"},
+        "valuacao": {"pe": {"valor": 40.8025},
+                     "fonte_status": {"lucro_mes": "2023-06",
+                                      "preco_data": "2026-12-01"}},
+        "valuacao2": {"sp_bandas": {}},
+    }
+    snap2 = SNAP.montar_snapshot(_series_com_shiller(series, velho),
+                                 strip_zq, COLETA, anterior=anterior_ruim)
+    assert snap2["valuacao"] is None
+
+
+def test_shiller_extrai_url_absoluta():
+    html = ('<a href="//img1.wsimg.com/blobby/go/abc/downloads/def/'
+            'ie_data.xls?ver=123">baixar</a>')
+    urls = shiller.extrair_urls(html)
+    assert urls == ["https://img1.wsimg.com/blobby/go/abc/downloads/def/"
+                    "ie_data.xls?ver=123"]
+    html2 = "<a HREF='arquivos/ie_data.xls'>x</a>"
+    assert shiller.extrair_urls(html2) == ["https://shillerdata.com/arquivos/ie_data.xls"]
+    assert shiller.extrair_urls("<p>sem link</p>") == []
+
+
+@pytest.fixture()
+def banco_painel():
+    from painel import db_painel
+    engine = create_engine("sqlite://")
+    db.preparar(engine)
+    db_painel.garantir_fontes_e_series(engine)
+    return db_painel, engine
+
+
+def test_shiller_nao_rebaixa_registro(banco_painel, monkeypatch,
+                                      registro_shiller):
+    db_painel, engine = banco_painel
+    rid = db_painel.abrir_rodada(engine, "temporario")
+    db_painel.gravar_observacoes(
+        engine, {"painel_shiller_lucro": [(dt.date(2026, 9, 1), 295.5184)]},
+        rid, dt.datetime(2026, 12, 1, 13, 32))
+    assert db_painel.max_data_serie(engine, "painel_shiller_lucro") == \
+        dt.date(2026, 9, 1)
+
+    velho = _registro_yale(registro_shiller)
+    monkeypatch.setattr(
+        shiller, "registro_com_diagnostico",
+        lambda: (velho, [{"fonte": "teste", "resultado": "ok",
+                          "detalhe": "arquivo velho"}]))
+    with pytest.raises(shiller.ErroShiller):
+        robo_painel._coletar_shiller(engine)
+    # o banco continua com o lucro bom
+    assert db_painel.max_data_serie(engine, "painel_shiller_lucro") == \
+        dt.date(2026, 9, 1)
+
+    monkeypatch.setattr(
+        shiller, "registro_com_diagnostico",
+        lambda: (registro_shiller, [{"fonte": "teste", "resultado": "ok",
+                                     "detalhe": "arquivo fresco"}]))
+    obs, extra = robo_painel._coletar_shiller(engine)
+    assert obs["painel_shiller_lucro"][-1] == (dt.date(2026, 9, 1), 295.5184)
+    assert extra["tentativas"]

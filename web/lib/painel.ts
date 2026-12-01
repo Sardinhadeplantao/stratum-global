@@ -80,6 +80,7 @@ export type Painel = {
   juros: Record<string, any>;
   volatilidade: Record<string, any>;
   graficos: Record<string, [string, number][]>;
+  avisos?: string[];
   sondas: { fonte: string; status: string | number; detalhe: string }[];
   pendentes_fase2: string[];
 };
