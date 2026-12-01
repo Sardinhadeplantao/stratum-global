@@ -51,8 +51,13 @@ def test_snapshot_ponta_a_ponta(series, registro_shiller, strip_zq):
     status = {b["id"]: b["status"] for b in snap["frescor"]}
     assert status["credito"] == "ambar"
     assert status["valuacao_ps"] == "vermelho"
-    assert status["fear_greed"] == "pendente"
-    assert "fear_greed" in snap["pendentes_fase2"]
+    # Fase 2: nenhum bloco pendente; sem constituintes nas fixtures,
+    # breadth/internos/rrg ficam vermelhos (sem dado), nunca fingidos.
+    assert "pendente" not in status.values()
+    assert snap["pendentes_fase2"] == []
+    assert status["breadth"] == "vermelho"
+    assert status["fear_greed"] == "verde"
+    assert snap["fear_greed"]["n_componentes"] >= 4
     assert len(snap["frescor"]) == 38
     assert snap["graficos"]["termometro_v2"][-1] == ["2026-11-30", 57.4]
     json.dumps(snap)  # serializável
@@ -88,7 +93,8 @@ def test_db_fontes_series_escopadas(banco_painel):
         assert all(p["id"].startswith("painel_") for p in painel)
         fontes = c.execute(select(db.fonte).where(
             db.fonte.c.id.like("painel_%"))).mappings().all()
-        assert len(fontes) == 4
+        # Fase 1: 4 fontes; Fase 2: + EDGAR, CFTC, LIQN, ICI, GitHub, cripto
+        assert len(fontes) == 10
 
 
 def test_db_observacoes_novo_e_revisao(banco_painel):

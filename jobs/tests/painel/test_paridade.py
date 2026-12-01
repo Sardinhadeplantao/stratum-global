@@ -418,5 +418,45 @@ def test_frescor():
     assert lags["claims"] == 7
     assert lags["inflacao"] == 43
     assert lags["pib"] == 109
-    assert status["fear_greed"] == "pendente"
-    assert status["ici"] == "pendente"
+    # Fase 2: todos os 38 blocos implementados — sem data, vermelho
+    # (nunca "pendente" fingido nem verde sem dado).
+    assert status["fear_greed"] == "vermelho"
+    assert status["ici"] == "vermelho"
+    assert "pendente" not in status.values()
+
+
+def test_frescor_fase2():
+    """Datas dos 18 blocos da Fase 2 em 01/12/2026 × selo de produção."""
+    datas = {
+        "fear_greed": REF, "expectativas": dt.date(2026, 11, 1),
+        "recessao_profunda": dt.date(2026, 10, 1),
+        "gdpnow": dt.date(2026, 12, 1),
+        "trabalho_amplo": dt.date(2026, 10, 1),
+        "consumo": dt.date(2026, 10, 1),
+        "habitacao": dt.date(2026, 10, 1),
+        "liquidez": dt.date(2026, 11, 25),
+        "fiscal": dt.date(2026, 4, 1),
+        "credito_bancario": dt.date(2026, 11, 18),
+        "m2": dt.date(2026, 10, 1),
+        "case_shiller": dt.date(2026, 9, 1),
+        "liqn": dt.date(2026, 11, 27),
+        "rrg": REF, "internos": REF, "breadth": REF, "cross_asset": REF,
+        "ici": None,
+    }
+    selo = FRE.selo(datas, dt.date(2026, 12, 1))
+    status = {b["id"]: b["status"] for b in selo}
+    esperado = {
+        "fear_greed": "verde", "expectativas": "verde",
+        "recessao_profunda": "verde", "gdpnow": "verde",
+        "trabalho_amplo": "verde", "consumo": "verde",
+        "habitacao": "verde", "fiscal": "ambar",
+        "credito_bancario": "ambar", "m2": "verde",
+        "case_shiller": "ambar", "liqn": "ambar", "rrg": "verde",
+        "internos": "verde", "breadth": "verde", "cross_asset": "verde",
+        "ici": "vermelho",
+        # liquidez: produção marca âmbar com data 20/11; aqui a data é a
+        # quarta do H.4.1 (25/11, WALCL) → verde. Divergência declarada.
+        "liquidez": "verde",
+    }
+    for bid, st in esperado.items():
+        assert status[bid] == st, (bid, status[bid], st)
