@@ -247,7 +247,15 @@ def _agregar_ndx(engine, series, agora, limite):
     acoes_ticker = {}
     falhas = 0
     primeiro_erro = None
+    # Caixa de tempo: a SEC limita por IP e o egress dos runners é
+    # compartilhado — a varredura processa o que der em ~8 min (NDX
+    # primeiro) e o cache de 7 dias acumula a cobertura entre rodadas.
+    prazo = agora + dt.timedelta(minutes=8)
+    adiados = 0
     for c in lista_ndx:
+        if dt.datetime.now(dt.timezone.utc) > prazo:
+            adiados += 1
+            continue
         cik = ciks.get(c["ticker"].upper())
         c["cik"] = cik
         if not cik or cik in trimestres:
@@ -266,6 +274,9 @@ def _agregar_ndx(engine, series, agora, limite):
         acoes_cik[cik] = CONST.ajustar_shares_splits(
             acoes_hist, splits_de(c["ticker"]))
     for c in lista_sp:
+        if dt.datetime.now(dt.timezone.utc) > prazo:
+            adiados += 1
+            continue
         cik = ciks.get(c["ticker"].upper()) or (
             int(c["cik"]) if c.get("cik") else None)
         if not cik:
@@ -295,7 +306,11 @@ def _agregar_ndx(engine, series, agora, limite):
         lista_ndx, precos_crus, trimestres, acoes_cik, datas_mensais)
     obs = {"painel_ndx_lucro_ttm": lucro, "painel_ndx_mktcap": mktcap}
     extra = {"coberturas": coberturas, "acoes_por_ticker": acoes_ticker,
-             "falhas_edgar": falhas, "edgar_primeiro_erro": primeiro_erro,
+             "falhas_edgar": falhas + adiados,
+             "edgar_primeiro_erro": (primeiro_erro or
+                                     (f"{adiados} empresas adiadas "
+                                      f"(caixa de tempo da coleta EDGAR)"
+                                      if adiados else None)),
              "n_trimestres": len(trimestres), "n_acoes": len(acoes_ticker)}
     return obs, extra
 
