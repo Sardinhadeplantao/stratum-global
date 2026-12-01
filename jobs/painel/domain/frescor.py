@@ -23,7 +23,7 @@ from . import calendario as CAL
 # (id, bloco, aba, fonte, cadência, lag_esperado texto, dia_esperado)
 BLOCOS = [
     ("termometro", "Termômetro de stress", "Hoje", "CBOE + FRED + Yahoo", "diaria", "fechamento do dia (D+0/D+1)", None),
-    ("fear_greed", "Fear & Greed próprio", "Hoje", "calculado (Fase 2)", "diaria", "fechamento do dia (D+0/D+1)", None),
+    ("fear_greed", "Fear & Greed próprio", "Hoje", "CBOE + FRED + Yahoo (calculado)", "diaria", "fechamento do dia (D+0/D+1)", None),
     ("volatilidade", "Família de volatilidade", "Stress & Vol", "CBOE + Yahoo", "diaria", "fechamento do dia (D+0)", None),
     ("curva_vol", "Curva de volatilidade", "Stress & Vol", "CBOE", "diaria", "fechamento do dia (D+0)", None),
     ("fx_vol", "Vol realizada de câmbio", "Stress & Vol", "Yahoo", "diaria", "fechamento do dia (D+0)", None),
@@ -38,37 +38,32 @@ BLOCOS = [
     ("bandas_sp", "Bandas do S&P 500", "Valuation", "Shiller/Yale + Yahoo", "diaria", "fechamento do dia", None),
     ("inflacao", "Inflação", "Juros & Macro", "FRED (BLS/BEA)", "mensal", "publicação mensal (CPI ~dia 10–15; PCE ~fim do mês)", 28),
     ("breakevens", "Breakevens", "Juros & Macro", "FRED (TIPS)", "diaria", "D+1 (publicação FRED)", None),
-    ("expectativas", "Expectativas de inflação", "Juros & Macro", "FRED (Fase 2)", "mensal", "janela mensal da decomposição", 20),
-    ("recessao_profunda", "Recessão (placar)", "Juros & Macro", "FRED (Fase 2)", "mensal", "publicação mensal", 30),
+    ("expectativas", "Expectativas de inflação", "Juros & Macro", "FRED", "mensal", "janela mensal da decomposição", 20),
+    ("recessao_profunda", "Recessão (placar)", "Juros & Macro", "FRED", "mensal", "publicação mensal", 30),
     ("pib", "PIB", "Juros & Macro", "FRED/BEA", "trimestral", "publicação trimestral do BEA", 30),
     ("sahm", "Regra de Sahm", "Juros & Macro", "FRED", "mensal", "com o relatório de emprego (início do mês)", 10),
-    ("gdpnow", "GDPNow", "Juros & Macro", "Atlanta Fed (Fase 2)", "diaria", "leitura da coleta de hoje", None),
+    ("gdpnow", "GDPNow", "Juros & Macro", "Atlanta Fed via FRED", "diaria", "leitura da coleta de hoje", None),
     ("trabalho", "Trabalho", "Juros & Macro", "FRED (BLS)", "mensal", "relatório de emprego (1ª sexta do mês)", 10),
-    ("trabalho_amplo", "Trabalho amplo", "Juros & Macro", "FRED (Fase 2)", "mensal", "relatório de emprego (1ª sexta do mês)", 10),
+    ("trabalho_amplo", "Trabalho amplo", "Juros & Macro", "FRED", "mensal", "relatório de emprego (1ª sexta do mês)", 10),
     ("claims", "Claims semanais", "Juros & Macro", "FRED (DOL)", "semanal", "quinta-feira (semana encerrada no sábado)", None),
-    ("consumo", "Consumo", "Juros & Macro", "FRED (Fase 2)", "mensal", "publicação mensal", 28),
-    ("habitacao", "Habitação", "Juros & Macro", "FRED (Fase 2)", "mensal", "publicação mensal", 20),
-    ("liquidez", "Liquidez (Fed)", "Juros & Macro", "FRED (Fase 2)", "semanal", "semanal (H.4.1 às quintas; NFCI às quartas)", None),
-    ("fiscal", "Fiscal", "Juros & Macro", "FRED (Fase 2)", "mensal", "publicação mensal/trimestral do Tesouro via FRED", 20),
-    ("credito_bancario", "Crédito bancário", "Juros & Macro", "FRED (Fase 2)", "semanal", "semanal (H.8 às sextas)", None),
-    ("m2", "M2", "Juros & Macro", "FRED (Fase 2)", "mensal", "publicação mensal", 28),
-    ("case_shiller", "Case-Shiller", "Juros & Macro", "FRED (Fase 2)", "mensal", "publicação mensal (lag de ~2 meses da fonte)", 30),
-    ("liqn", "LIQN (fatores)", "Hoje", "LIQN MCP (Fase 2)", "diaria", "sessão mais recente da fonte", None),
-    ("rrg", "RRG setorial", "Hoje", "Yahoo (Fase 2)", "diaria", "fechamento do dia", None),
-    ("internos", "Internos de mercado", "Hoje", "Yahoo (Fase 2)", "diaria", "fechamento do dia", None),
-    ("breadth", "Breadth S&P 500", "Hoje", "calculado (Fase 2)", "diaria", "fechamento do dia", None),
-    ("cross_asset", "Cross-asset", "Hoje", "Yahoo (Fase 2)", "diaria", "fechamento do dia", None),
+    ("consumo", "Consumo", "Juros & Macro", "FRED", "mensal", "publicação mensal", 28),
+    ("habitacao", "Habitação", "Juros & Macro", "FRED", "mensal", "publicação mensal", 20),
+    ("liquidez", "Liquidez (Fed)", "Juros & Macro", "FRED", "semanal", "semanal (H.4.1 às quintas; NFCI às quartas)", None),
+    ("fiscal", "Fiscal", "Juros & Macro", "FRED", "mensal", "publicação mensal/trimestral do Tesouro via FRED", 20),
+    ("credito_bancario", "Crédito bancário", "Juros & Macro", "FRED", "semanal", "semanal (H.8 às sextas)", None),
+    ("m2", "M2", "Juros & Macro", "FRED", "mensal", "publicação mensal", 28),
+    ("case_shiller", "Case-Shiller", "Juros & Macro", "FRED", "mensal", "publicação mensal (lag de ~2 meses da fonte)", 30),
+    ("liqn", "LIQN (fatores)", "Hoje", "LIQN.ai (MCP)", "diaria", "sessão mais recente da fonte", None),
+    ("rrg", "RRG setorial", "Hoje", "Yahoo Finance", "diaria", "fechamento do dia", None),
+    ("internos", "Internos de mercado", "Hoje", "Yahoo Finance", "diaria", "fechamento do dia", None),
+    ("breadth", "Breadth S&P 500", "Hoje", "CBOE + FRED + Yahoo (calculado)", "diaria", "fechamento do dia", None),
+    ("cross_asset", "Cross-asset", "Hoje", "Yahoo Finance", "diaria", "fechamento do dia", None),
     ("niveis", "Níveis do analista", "Hoje", "calculado", "diaria", "fechamento do dia", None),
     ("ici", "Fluxos ICI", "Hoje", "ICI (entrada manual)", "semanal", "semanal (estimativas do ICI, quartas)", None),
 ]
 
-# Blocos implementados na Fase 1 (os demais entram como "pendente").
-IMPLEMENTADOS = {
-    "termometro", "volatilidade", "curva_vol", "fx_vol", "vrp", "credito",
-    "fed_probs", "juros_curva", "funding", "premio_prazo", "valuacao",
-    "valuacao_ps", "bandas_sp", "inflacao", "breakevens", "pib", "sahm",
-    "trabalho", "claims", "niveis",
-}
+# Blocos implementados (Fases 1+2): todos os 38.
+IMPLEMENTADOS = {b[0] for b in BLOCOS}
 
 
 def _prazo_calendario(data_obs, cadencia, dia_esperado):
