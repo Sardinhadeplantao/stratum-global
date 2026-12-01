@@ -71,6 +71,17 @@ jobs:
           STRATUM_CACHE_OBSERVACOES: ~/.cache/stratum-observacoes/observacoes.json.gz
         run: python -m stratum.robo --exportar ../web/public/dados/status.json || echo "::warning::A rodada terminou com falhas. Veja a tela Método do site."
 
+      # Painel de Mercado (decisão 0019): o site é um só; o snapshot do
+      # painel sai do banco em modo só-leitura (quem calcula é o painel.yml).
+      - name: Snapshot do painel para o site (só leitura do banco)
+        working-directory: jobs
+        env:
+          DATABASE_URL: ${{ github.ref == 'refs/heads/main' && secrets.DATABASE_URL || '' }}
+          SUPABASE_SENHA: ${{ github.ref == 'refs/heads/main' && secrets.SUPABASE_SENHA || '' }}
+          SUPABASE_HOST: aws-0-us-east-2.pooler.supabase.com
+          SUPABASE_USUARIO: postgres.ojtlxyfrcahhoifrcqbc
+        run: python -m painel.export_painel ../web/public/dados/painel.json || echo "::warning::Não foi possível exportar o snapshot do painel; a seção /painel/ sai com o aviso de sem rodada."
+
       - name: Teste do Telegram
         if: inputs.testar_telegram && github.ref == 'refs/heads/main'
         working-directory: jobs
