@@ -350,3 +350,37 @@ def test_rodada_sobre_estado_fase1(series, registro_shiller, strip_zq,
     assert "pendente" not in status.values()
     assert (tmp_path / "painel.json").exists()
     assert (tmp_path / "catalogo.json").exists()
+
+
+def test_putcall_backfill_comeca_pelo_mais_recente(banco_painel, monkeypatch):
+    """Backfill do Put/Call: o pregão de hoje entra na 1ª rodada.
+
+    Regressão da estreia da Fase 2 (01/12/2026): o backfill antigo
+    preenchia 2019→2023 primeiro e o placar leu 0,91 de 2023-05-04
+    como valor corrente. O pedido tem que começar pelo limite.
+    """
+    from painel.connectors import putcall
+
+    db_painel, engine = banco_painel
+    rid = db_painel.abrir_rodada(engine, "temporario")
+    # estado pós-estreia: só o passado distante gravado
+    db_painel.gravar_observacoes(
+        engine,
+        {"painel_putcall": [(dt.date(2019, 10, 7), 0.80),
+                            (dt.date(2023, 5, 4), 0.91)]},
+        rid, dt.datetime(2026, 12, 1, 21, 54))
+
+    pedidos = {}
+
+    def historico_falso(datas):
+        pedidos["datas"] = list(datas)
+        return {d: 0.89 for d in datas}
+
+    monkeypatch.setattr(putcall, "historico", historico_falso)
+    obs, extra = robo_painel._coletar_putcall(engine, REF)
+    datas = pedidos["datas"]
+    assert datas[0] == REF  # hoje primeiro
+    assert len(datas) == 900
+    assert dt.date(2023, 5, 4) not in datas  # já gravado não repete
+    assert obs["painel_putcall"][-1] == (REF, 0.89)
+    assert extra["obtidos"] == 900

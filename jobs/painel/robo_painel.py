@@ -321,20 +321,25 @@ def _agregar_ndx(engine, series, agora, limite):
 
 
 def _coletar_putcall(engine, limite):
-    """Put/Call diário + backfill incremental (≤900 pregões/rodada)."""
-    ultima = db_painel.max_data_serie(engine, "painel_putcall")
-    inicio = (ultima + dt.timedelta(days=1)) if ultima else putcall.MIN_DATA
-    datas = []
-    d = inicio
-    while d <= limite and len(datas) < 900:
-        if CAL.eh_pregao(d):
-            datas.append(d)
-        d += dt.timedelta(days=1)
-    if not datas:
+    """Put/Call diário + backfill incremental (≤900 pregões/rodada).
+
+    O backfill anda do pregão mais recente para trás: o placar
+    precisa do valor de hoje desde a primeira rodada — preencher
+    2019→2023 primeiro deixava o placar lendo um valor de 2023 como
+    se fosse corrente (visto na estreia da Fase 2, 01/12/2026).
+    """
+    existentes = db_painel.datas_serie(engine, "painel_putcall")
+    faltantes = []
+    d = limite
+    while d >= putcall.MIN_DATA and len(faltantes) < 900:
+        if CAL.eh_pregao(d) and d not in existentes:
+            faltantes.append(d)
+        d -= dt.timedelta(days=1)
+    if not faltantes:
         return {}, {"backfill": "completo"}
-    hist = putcall.historico(datas)
+    hist = putcall.historico(faltantes)
     return {"painel_putcall": sorted(hist.items())}, {
-        "pregões_pedidos": len(datas), "obtidos": len(hist)}
+        "pregões_pedidos": len(faltantes), "obtidos": len(hist)}
 
 
 def _coletar_documentos(engine, hoje):

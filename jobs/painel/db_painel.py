@@ -300,6 +300,15 @@ def max_data_serie(engine, serie_id):
     return linha[0] if linha else None
 
 
+def datas_serie(engine, serie_id):
+    """Datas já gravadas da série (conjunto), para backfill incremental."""
+    with engine.connect() as c:
+        linhas = c.execute(
+            select(db.observacao.c.data)
+            .where(db.observacao.c.serie_id == serie_id))
+        return {linha[0] for linha in linhas}
+
+
 def gravar_snapshot(engine, ref_date, payload, rodada_id):
     with engine.begin() as c:
         c.execute(db.painel_snapshot.insert().values(
