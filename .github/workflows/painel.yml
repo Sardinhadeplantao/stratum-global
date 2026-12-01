@@ -88,6 +88,44 @@ jobs:
           npm test
           npm run build
 
+      # Números-chave da rodada no log público do run (conferência de
+      # paridade sem precisar baixar artefato).
+      - name: Conferência da rodada (números-chave)
+        if: github.ref != 'refs/heads/main'
+        run: |
+          python3 - <<'PY'
+          import json
+          p = json.load(open("web/public/dados/painel.json"))
+          v2 = p.get("valuacao2") or {}
+          bandas = v2.get("ndx_bandas") or {}
+          estado = v2.get("ndx_estado") or {}
+          liqn = p.get("liqn") or {}
+          fg = p.get("fear_greed") or {}
+          br = p.get("breadth") or {}
+          frescor = {}
+          for b in p.get("frescor", []):
+              frescor[b["status"]] = frescor.get(b["status"], 0) + 1
+          linhas = [
+              f"refDate: {p['meta']['refDate']}",
+              f"NDX P/E: {bandas.get('pe_atual')} piso {bandas.get('piso_preco')} típico {bandas.get('tipico_preco')} teto {bandas.get('teto_preco')}",
+              f"NDX cobertura: {estado.get('cobertura_pct')}% n={estado.get('n_cobertos')} estado={estado.get('estado')}",
+              f"NDX lucro TTM bi: {(v2.get('ndx_lucros') or {}).get('ttm_bi')}",
+              f"LIQN regime: {liqn.get('regime')} recessão {liqn.get('recessao_pct')} trading_date {liqn.get('trading_date')} estado {liqn.get('estado')}",
+              f"Fear&Greed: {fg.get('valor')} {fg.get('rotulo')}",
+              f"Breadth MM50 {br.get('acima_mm50')} MM200 {br.get('acima_mm200')}",
+              f"Frescor: {frescor}",
+              f"Pendentes fase2: {p.get('pendentes_fase2')}",
+              f"Avisos: {p.get('avisos')}",
+          ]
+          texto = "\n".join(linhas)
+          print(texto)
+          import os
+          resumo = os.environ.get("GITHUB_STEP_SUMMARY")
+          if resumo:
+              with open(resumo, "a") as f:
+                  f.write("## Conferência da rodada (Painel Fase 2)\n\n```\n" + texto + "\n```\n")
+          PY
+
       # Nas branches de teste, o painel.json da rodada fica como artefato
       # do run para a conferência de paridade (banco efêmero não publica).
       - name: Artefato da rodada (conferência de paridade)
