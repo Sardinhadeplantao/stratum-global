@@ -82,6 +82,15 @@ jobs:
           SUPABASE_USUARIO: postgres.ojtlxyfrcahhoifrcqbc
         run: python -m painel.export_painel ../web/public/dados/painel.json || echo "::warning::Não foi possível exportar o snapshot do painel; a seção /painel/ sai com o aviso de sem rodada."
 
+      # Faixa ao vivo do painel (Fase 2): cotações de 1 min contra o
+      # fechamento do snapshot. O export acima já gera o agora.json;
+      # este passo o regenera mesmo se o export falhar por banco.
+      - name: Faixa ao vivo do painel (agora.json)
+        working-directory: jobs
+        env:
+          PAINEL_DADOS_DIR: ../web/public/dados
+        run: python -m painel.agora || echo "::warning::Faixa ao vivo não gerada nesta rodada."
+
       - name: Teste do Telegram
         if: inputs.testar_telegram && github.ref == 'refs/heads/main'
         working-directory: jobs

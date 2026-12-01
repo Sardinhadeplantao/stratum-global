@@ -6,7 +6,7 @@ on:
     - cron: "52 8 * * 1-5"    # 5h52 de Brasília: pega o que o FRED publica com um dia de atraso
   workflow_dispatch:
   push:
-    branches: [main, "claude/painel-mercado"]
+    branches: [main, "claude/painel-mercado", "claude/painel-fase2"]
     paths:
       - "jobs/painel/**"
       - "jobs/tests/painel/**"
@@ -22,7 +22,7 @@ concurrency: { group: "painel-${{ github.ref }}", cancel-in-progress: false }
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     outputs:
       site_ligado: ${{ steps.pages.outputs.ligado }}
     steps:
@@ -87,6 +87,19 @@ jobs:
           npm ci
           npm test
           npm run build
+
+      # Nas branches de teste, o painel.json da rodada fica como artefato
+      # do run para a conferência de paridade (banco efêmero não publica).
+      - name: Artefato da rodada (conferência de paridade)
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: painel-rodada-${{ github.run_number }}
+          path: |
+            web/public/dados/painel.json
+            web/public/dados/catalogo.json
+            web/public/dados/agora.json
+          if-no-files-found: warn
 
       - uses: actions/upload-pages-artifact@v4
         with: { path: web/out }
