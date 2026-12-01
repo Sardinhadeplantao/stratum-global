@@ -191,6 +191,18 @@ documento_arquivado = Table(
     Column("arquivado_em", DateTime, nullable=False),
 )
 
+# Snapshot calculado do Painel de Mercado (decisão 0019): o JSON que o site mostra, um por rodada do painel.
+# As séries do painel vivem em `serie`/`observacao` com ids `painel_*` e grupo "painel".
+painel_snapshot = Table(
+    "painel_snapshot", md,
+    Column("id", Id, primary_key=True, autoincrement=True),
+    Column("ref_date", Date, nullable=False),            # o fechamento a que o snapshot se refere
+    Column("gerado_em", DateTime, nullable=False),       # quando o robô do painel calculou
+    Column("payload", Text, nullable=False),             # o JSON completo do painel
+    Column("rodada_id", Id, ForeignKey("rodada.id")),
+    Index("ix_painel_snapshot_ref", "ref_date", "gerado_em"),
+)
+
 MIGRACOES = Path(__file__).parent / "migracoes"
 
 

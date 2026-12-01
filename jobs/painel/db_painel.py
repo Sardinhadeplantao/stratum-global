@@ -1,0 +1,204 @@
+# -*- coding: utf-8 -*-
+"""Acesso ao banco do painel — mesma tabela `observacao` do Stratum.
+
+Decisões de convivência (decisão 0019):
+- As séries do painel vivem em `serie`/`observacao` com ids `painel_*` e
+  grupo "painel". Entram com ativa=False: no Stratum, "ativa" significa
+  "na lista do Stratum" — o painel lê as suas séries pelo prefixo, e a
+  régua do Stratum (que só lê ativas) nunca as mistura.
+- Nada de `gravar_series`/`gravar_fontes` do Stratum (elas desativam o
+  que não está na lista passada): aqui, upserts escopados aos ids do
+  painel, que nunca tocam linhas do Stratum.
+- Observações: só entra o que é novo ou revisão (mesma semântica de
+  mercados.gravar); nada é apagado nem reescrito (regra 2).
+- O snapshot calculado fica em `painel_snapshot` (migração 0010).
+"""
+import datetime as dt
+import json
+
+from sqlalchemy import select
+
+from stratum import db
+
+from . import fontes as FONTES
+
+FONTES_PAINEL = [
+    dict(id="painel_yahoo", nome="Painel: Yahoo Finance (chart API)",
+         tipo="dados", pais="USA", idioma="en",
+         url="https://query2.finance.yahoo.com/v8/finance/chart/",
+         criterio="Preços e futuros do Painel de Mercado (decisão 0019).",
+         nivel=3, controle="privado", controlador="grupo:yahoo",
+         controlador_nome="Yahoo Inc., controlada por fundos da Apollo Global Management desde 2021 (a Verizon ficou com 10%)",
+         controlador_fonte="https://en.wikipedia.org/wiki/Yahoo ; https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html"),
+    dict(id="painel_fred", nome="Painel: FRED (Federal Reserve de St. Louis)",
+         tipo="dados", pais="USA", idioma="en",
+         url="https://fred.stlouisfed.org/graph/fredgraph.csv",
+         criterio="Juros, crédito e macro do Painel de Mercado (decisão 0019).",
+         nivel=1, controle="publico", controlador="estado:USA",
+         controlador_nome="Federal Reserve Bank of St. Louis (banco central dos EUA)",
+         controlador_fonte="https://fred.stlouisfed.org/legal/"),
+    dict(id="painel_cboe", nome="Painel: CBOE (CSVs públicos de índices)",
+         tipo="dados", pais="USA", idioma="en",
+         url="https://cdn.cboe.com/api/global/us_indices/daily_prices/",
+         criterio="Índices de volatilidade do Painel de Mercado (decisão 0019).",
+         nivel=3, controle="privado", controlador="grupo:cboe",
+         controlador_nome="Cboe Global Markets, Inc. (bolsa de opções de Chicago)",
+         controlador_fonte="https://www.cboe.com/about/"),
+    dict(id="painel_shiller", nome="Painel: registro Shiller (Yale)",
+         tipo="dados", pais="USA", idioma="en",
+         url="http://www.econ.yale.edu/~shiller/data/ie_data.xls",
+         criterio="Valuation próprio do Painel de Mercado (decisão 0019).",
+         nivel=2, controle="privado", controlador="org:yale",
+         controlador_nome="Robert J. Shiller / Yale University (registro público de preços, dividendos e lucros)",
+         controlador_fonte="http://www.econ.yale.edu/~shiller/data.htm"),
+]
+
+FONTE_POR_FONTE = {"yahoo": "painel_yahoo", "fred": "painel_fred",
+                   "cboe": "painel_cboe", "shiller": "painel_shiller"}
+
+UNIDADES = {
+    "spx": "pontos", "vix": "pontos de vol", "move": "pontos de vol",
+    "dxy": "índice", "hy_oas": "pp", "ccc_oas": "pp", "ig_oas": "pp",
+    "baa10y": "pp", "premio_prazo_10y": "%", "real10y": "%",
+}
+
+
+def _upsert_escopado(conexao, tabela, linha):
+    """Insere ou atualiza UMA linha por id — nunca toca outras linhas.
+
+    A coluna `ativa` só é gravada na inserção (False); atualizações não a
+    tocam, para não brigar com o `gravar_*` do Stratum.
+    """
+    from sqlalchemy.dialects import postgresql, sqlite
+    dialeto = postgresql if conexao.dialect.name == "postgresql" else sqlite
+    stmt = dialeto.insert(tabela).values(linha)
+    atualizaveis = {k: stmt.excluded[k] for k in linha
+                    if k not in ("id", "ativa")}
+    conexao.execute(stmt.on_conflict_do_update(
+        index_elements=["id"], set_=atualizaveis))
+
+
+def garantir_fontes_e_series(engine, series_extra=()):
+    """Garante as fontes e séries do painel no banco (ids painel_*)."""
+    with engine.begin() as c:
+        for f in FONTES_PAINEL:
+            _upsert_escopado(c, db.fonte, {**f, "ativa": False})
+        todas = FONTES.SERIES + FONTES.SERIES_SHILLER + list(series_extra)
+        for s in todas:
+            _upsert_escopado(c, db.serie, {
+                "id": s["id"],
+                "fonte_id": FONTE_POR_FONTE[s["fonte"]],
+                "codigo": s.get("simbolo", s["chave"]),
+                "nome": s["nome"],
+                "unidade": UNIDADES.get(s["chave"], "valor"),
+                "pais": "USA",
+                "frequencia": s["frequencia"],
+                "medida": "diferenca",
+                "grupo": "painel",
+                "ativa": False,
+            })
+
+
+def abrir_rodada(engine, banco):
+    with engine.begin() as c:
+        r = c.execute(db.rodada.insert().values(
+            iniciada_em=db.agora(), situacao="rodando", banco=banco,
+            versao="painel-0.1"))
+        return r.inserted_primary_key[0]
+
+
+def fechar_rodada(engine, rodada_id, situacao):
+    with engine.begin() as c:
+        c.execute(db.rodada.update().where(db.rodada.c.id == rodada_id)
+                  .values(terminada_em=db.agora(), situacao=situacao))
+
+
+def registrar_coleta(engine, rodada_id, fonte_id, iniciada, situacao,
+                     lidos, novos, erro=None):
+    with engine.begin() as c:
+        c.execute(db.coleta.insert().values(
+            rodada_id=rodada_id, fonte_id=fonte_id, iniciada_em=iniciada,
+            terminada_em=db.agora(), situacao=situacao, itens_lidos=lidos,
+            itens_novos=novos, erro=erro))
+
+
+def gravar_observacoes(engine, observacoes_por_id, rodada_id, conhecido_em):
+    """Grava só o novo/revisado (espelho escopado de mercados.gravar).
+
+    observacoes_por_id: {serie_id: [(data, valor)]}. Devolve quantas
+    linhas entraram.
+    """
+    total = 0
+    with engine.begin() as c:
+        for serie_id, obs in observacoes_por_id.items():
+            if not obs:
+                continue
+            atuais = {}
+            for d, v in c.execute(
+                    select(db.observacao.c.data, db.observacao.c.valor)
+                    .where(db.observacao.c.serie_id == serie_id,
+                           db.observacao.c.data >= min(d for d, _ in obs))
+                    .order_by(db.observacao.c.id)):
+                atuais[d] = v
+            linhas = []
+            for d, v in obs:
+                if atuais.get(d) == v:
+                    continue
+                atuais[d] = v
+                linhas.append(dict(serie_id=serie_id, data=d, valor=v,
+                                   rodada_id=rodada_id,
+                                   conhecido_em=conhecido_em))
+            for i in range(0, len(linhas), 1000):
+                c.execute(db.observacao.insert(), linhas[i:i + 1000])
+            total += len(linhas)
+    return total
+
+
+def carregar_series(engine):
+    """Lê as séries do painel: {chave: [(data, valor)]} + strip ZQ.
+
+    Revisão: vale o último registro conhecido de cada data (ordem de id).
+    """
+    por_id = {}
+    with engine.connect() as c:
+        linhas = c.execute(
+            select(db.observacao.c.serie_id, db.observacao.c.data,
+                   db.observacao.c.valor)
+            .where(db.observacao.c.serie_id.like("painel\\_%", escape="\\"))
+            .order_by(db.observacao.c.id))
+        for serie_id, data, valor in linhas:
+            por_id.setdefault(serie_id, {})[data] = valor
+    catalogo = FONTES.por_chave()
+    id_para_chave = {s["id"]: s["chave"] for s in catalogo.values()}
+    series = {}
+    strip = {}
+    for serie_id, mapa in por_id.items():
+        ordenada = sorted(mapa.items())
+        if serie_id.startswith("painel_zq_"):
+            _, _, ano, mes = serie_id.split("_")
+            if ordenada:
+                strip[(int(ano), int(mes))] = {
+                    "preco": ordenada[-1][1], "data": ordenada[-1][0]}
+            continue
+        chave = id_para_chave.get(serie_id)
+        if chave:
+            series[chave] = ordenada
+    return series, strip
+
+
+def gravar_snapshot(engine, ref_date, payload, rodada_id):
+    with engine.begin() as c:
+        c.execute(db.painel_snapshot.insert().values(
+            ref_date=ref_date, gerado_em=db.agora(),
+            payload=json.dumps(payload, ensure_ascii=False),
+            rodada_id=rodada_id))
+
+
+def ultimo_snapshot(engine):
+    with engine.connect() as c:
+        linha = c.execute(
+            select(db.painel_snapshot)
+            .order_by(db.painel_snapshot.c.id.desc()).limit(1)).mappings().first()
+    if not linha:
+        return None
+    return json.loads(linha["payload"])

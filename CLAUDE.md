@@ -74,6 +74,11 @@ jobs/stratum/
   mapa.py        pontos críticos, terremotos e a faixa de baixo para a página inicial (decisão 0014)
   domain/pontos.py      regra dos pontos críticos (nomes e palavras de ação, sem IA) e os números do EIA com fonte
   dados/nomes_paises.json  termos de cada país, gerado por scripts/preparar_nomes_paises.py
+jobs/painel/     Painel de Mercado (decisão 0019): pacote irmão, mesma tabela de observações (ids painel_*,
+                 grupo "painel", fora da régua); domain/ regras puras, connectors/ por fonte, robo_painel.py
+                 (rodada de fechamento 2×/dia útil, workflow painel.yml), snapshot em painel_snapshot
+                 (migração 0010), exportado para web/public/dados/painel.json; seção /painel/ no site
+jobs/tests/painel/  paridade do painel contra a produção de 30/11/2026 (fixtures reais em fixtures/)
 jobs/tests/      test_referencia.py = casos de referência (não altere para passar)
 jobs/tests/gabarito/  manchetes agrupadas em eventos (fase 1); o conjunto de teste não serve para ajustar regra
 jobs/scripts/    ferramentas avulsas: preparar_paises.py (mapa), preparar_nomes_paises.py (dicionário),
@@ -101,5 +106,6 @@ web/             site; dados do robô em public/dados/ (gerados, fora do git); a
 ```
 cd jobs && pip install -r requirements.txt && python -m pytest        # testes do robô
 cd jobs && python -m stratum.robo --exportar ../web/public/dados/status.json   # uma rodada (banco temporário sem senha do banco)
+cd jobs && python -m painel.robo_painel   # rodada de fechamento do painel (banco temporário sem PAINEL_BANCO=permanente)
 cd web && npm ci && npm test && npm run dev                           # site local em http://localhost:3000
 ```

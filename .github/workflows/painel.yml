@@ -1,0 +1,122 @@
+name: Painel de Mercado (rodada de fechamento)
+
+on:
+  schedule:
+    - cron: "43 22 * * 1-5"   # 19h43 de Brasília: depois do fechamento dos EUA
+    - cron: "52 8 * * 1-5"    # 5h52 de Brasília: pega o que o FRED publica com um dia de atraso
+  workflow_dispatch:
+  push:
+    branches: [main, "claude/painel-mercado"]
+    paths:
+      - "jobs/painel/**"
+      - "jobs/tests/painel/**"
+      - "jobs/stratum/migracoes/**"
+      - "web/app/painel/**"
+      - "web/components/painel/**"
+      - "web/lib/painel.ts"
+      - ".github/workflows/painel.yml"
+
+permissions: { contents: read, pages: write, id-token: write, actions: write }
+concurrency: { group: "painel-${{ github.ref }}", cancel-in-progress: false }
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      site_ligado: ${{ steps.pages.outputs.ligado }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # Confirmação dos gestos do dono (decisão 0019): só a PRESENÇA de cada
+      # segredo, nunca o valor nem o tamanho.
+      - name: Segredos do painel presentes?
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          LIQN_API_KEY: ${{ secrets.LIQN_API_KEY }}
+          SUPABASE_SENHA: ${{ secrets.SUPABASE_SENHA }}
+        run: |
+          for nome in FRED_API_KEY LIQN_API_KEY SUPABASE_SENHA; do
+            if [ -n "${!nome}" ]; then echo "$nome: presente"; else echo "$nome: ausente"; fi
+          done
+
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: jobs/requirements.txt }
+
+      - name: Testes do painel (paridade com a produção)
+        working-directory: jobs
+        run: |
+          pip install -r requirements.txt
+          python -m pytest tests/painel tests/test_banco.py tests/test_copia.py
+
+      - name: Rodada de fechamento do painel
+        working-directory: jobs
+        env:
+          # Só a branch principal grava no banco de produção (regra 13);
+          # as outras rodam com banco temporário.
+          PAINEL_BANCO: ${{ github.ref == 'refs/heads/main' && 'permanente' || 'temporario' }}
+          DATABASE_URL: ${{ github.ref == 'refs/heads/main' && secrets.DATABASE_URL || '' }}
+          SUPABASE_SENHA: ${{ github.ref == 'refs/heads/main' && secrets.SUPABASE_SENHA || '' }}
+          SUPABASE_HOST: aws-0-us-east-2.pooler.supabase.com
+          SUPABASE_USUARIO: postgres.ojtlxyfrcahhoifrcqbc
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          LIQN_API_KEY: ${{ secrets.LIQN_API_KEY }}
+          PAINEL_EXPORT: ../web/public/dados/painel.json
+        run: python -m painel.robo_painel
+
+      # O site é um só: para montar as páginas do Stratum junto, o
+      # status.json sai do banco em modo só-leitura (quem coleta é o
+      # robo.yml, a cada 15 minutos).
+      - name: Status do Stratum para montar o site (só leitura do banco)
+        if: github.ref == 'refs/heads/main'
+        working-directory: jobs
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SUPABASE_SENHA: ${{ secrets.SUPABASE_SENHA }}
+          SUPABASE_HOST: aws-0-us-east-2.pooler.supabase.com
+          SUPABASE_USUARIO: postgres.ojtlxyfrcahhoifrcqbc
+        run: python -c "from stratum import config, db, export; e = db.conectar(config.endereco_do_banco()); db.preparar(e); export.escrever(e, '../web/public/dados/status.json')"
+
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+
+      - name: Montar o site
+        working-directory: web
+        env: { BASE_PATH: "/${{ github.event.repository.name }}" }
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - uses: actions/upload-pages-artifact@v4
+        with: { path: web/out }
+
+      - name: O site (GitHub Pages) está ligado?
+        id: pages
+        if: github.ref == 'refs/heads/main'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          saida=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>&1) || true
+          if echo "$saida" | grep -q "HTTP 404"; then
+            echo "ligado=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::O site ainda não foi ligado: Settings → Pages → Source: GitHub Actions (docs/configurar.md)."
+          elif [ "$saida" = "legacy" ]; then
+            echo "ligado=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::O site está ligado no modo antigo: em Settings → Pages, mude Source para GitHub Actions."
+          else
+            echo "ligado=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Manter o agendamento do painel ativo
+        if: github.ref == 'refs/heads/main'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/painel.yml/enable" || echo "não foi possível renovar o agendamento de painel.yml"
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.site_ligado == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

@@ -29,6 +29,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <nav className="topo-nav" aria-label="Seções">
             <Link href="/">Mapa</Link>
             <Link href="/historias/">Histórias</Link>
+            <Link href="/painel/">Painel</Link>
             <Link href="/metodo/">Método</Link>
           </nav>
           <Relogio />
