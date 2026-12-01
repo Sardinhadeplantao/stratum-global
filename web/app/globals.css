@@ -436,3 +436,22 @@ td .erro { color: var(--falhou); font-size: 12px; max-width: 280px; overflow-wra
 
 /* Título traduzido automaticamente (decisão 0010): marca discreta, original ao passar o mouse */
 .traduzido { color: var(--sem-dado-texto); font-size: 0.8em; cursor: help; }
+
+/* Painel de Mercado (decisão 0019) */
+.painel-abas { display: flex; gap: 16px; flex-wrap: wrap; margin: 14px 0 6px; border-bottom: 1px solid var(--borda); padding-bottom: 8px; }
+.painel-abas a { color: var(--texto-2); font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
+.painel-abas a.aba-ativa { color: var(--texto); font-weight: 700; }
+.faixa-mercados { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0 4px; }
+.cartao { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.cartao strong { font-size: 20px; }
+.selo { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .04em; padding: 1px 7px; border-radius: 20px; border: 1px solid var(--borda-forte); vertical-align: middle; white-space: nowrap; }
+.frescor-verde { color: var(--ok); border-color: var(--ok); }
+.frescor-ambar { color: var(--parcial); border-color: var(--parcial); }
+.frescor-vermelho { color: var(--falhou); border-color: var(--falhou); }
+.frescor-pendente { color: var(--sem-dado-texto); }
+.status-piora { color: var(--falhou); font-weight: 600; }
+.status-melhora { color: var(--ok); font-weight: 600; }
+.status-neutro { color: var(--texto-2); }
+.grafico { margin: 12px 0; }
+.grafico svg { width: 100%; height: 90px; background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); }
+.analise { border: 1px dashed var(--borda-forte); border-radius: var(--raio); padding: 4px 14px 10px; margin-top: 18px; }
