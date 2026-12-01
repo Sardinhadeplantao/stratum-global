@@ -11,10 +11,19 @@ export function generateStaticParams() {
   return (chaves.length ? chaves : ["indisponivel"]).map((key) => ({ key }));
 }
 
-export default function SerieDetalhe({ params }: { params: { key: string } }) {
+export default async function SerieDetalhe({
+  params,
+}: {
+  // Next 16: params é uma Promise — ler .key sem await devolve
+  // undefined e a página sai "sem dado" para toda série (defeito de
+  // 01/12/2026). O tipo Promise faz o TypeScript barrar a leitura
+  // síncrona.
+  params: Promise<{ key: string }>;
+}) {
+  const { key } = await params;
   const p = lerPainel();
   if (!p) return <SemRodada />;
-  const s = lerSerie(params.key);
+  const s = lerSerie(key);
   if (!s) {
     return (
       <main className="pagina">
@@ -26,7 +35,7 @@ export default function SerieDetalhe({ params }: { params: { key: string } }) {
       </main>
     );
   }
-  const entrada = (p.catalogo ?? []).find((c) => c.key === params.key);
+  const entrada = (p.catalogo ?? []).find((c) => c.key === key);
   return (
     <main className="pagina">
       <CabecalhoPainel p={p} aba="/painel/catalogo/" />
