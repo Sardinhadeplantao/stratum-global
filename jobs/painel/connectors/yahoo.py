@@ -149,3 +149,66 @@ def cotacao_intradiaria(simbolo):
         "horario": (dt.datetime.fromtimestamp(horario, dt.timezone.utc)
                     .isoformat() if horario else None),
     }
+
+
+def parse_quote_caps(dados):
+    """Extrai {simbolo: valor de mercado em US$} do JSON da quote API.
+
+    Símbolo sem `marketCap` (ou ≤ 0) fica fora — peso ausente é
+    declarado no snapshot, nunca inventado.
+    """
+    saida = {}
+    for item in (dados.get("quoteResponse") or {}).get("result") or []:
+        simbolo = item.get("symbol")
+        cap = item.get("marketCap")
+        if simbolo and cap:
+            saida[simbolo] = float(cap)
+    return saida
+
+
+def _sessao_com_crumb():
+    """Sessão requests com cookie + crumb da quote API do Yahoo."""
+    sessao = requests.Session()
+    sessao.headers.update(UA)
+    sessao.get("https://fc.yahoo.com", timeout=30)
+    r = sessao.get("https://query1.finance.yahoo.com/v1/test/getcrumb",
+                   timeout=30)
+    r.raise_for_status()
+    return sessao, r.text.strip()
+
+
+def valores_de_mercado(simbolos, lote=50):
+    """Valor de mercado (US$) por símbolo, via quote API em lotes.
+
+    Devolve {simbolo: cap}; cada lote tem até 3 tentativas (crumb
+    renovado em 401/403 ou resposta vazia, espera crescente em falha
+    de rede). Lote que falhar de vez fica fora — a cobertura é
+    declarada no snapshot. Levanta se nenhum lote responder: a
+    rodada mantém a última coleta boa do banco.
+    """
+    saida = {}
+    sessao, crumb = _sessao_com_crumb()
+    ultimo_erro = None
+    for i in range(0, len(simbolos), lote):
+        grupo = simbolos[i:i + lote]
+        for tentativa in range(3):
+            url = ("https://query1.finance.yahoo.com/v7/finance/quote"
+                   f"?symbols={','.join(grupo)}&crumb={crumb}")
+            try:
+                r = sessao.get(url, timeout=60)
+                if r.status_code in (401, 403):
+                    sessao, crumb = _sessao_com_crumb()
+                    continue
+                r.raise_for_status()
+                caps = parse_quote_caps(r.json())
+                if not caps:
+                    sessao, crumb = _sessao_com_crumb()
+                    continue
+                saida.update(caps)
+                break
+            except Exception as e:
+                ultimo_erro = e
+                time.sleep(3 * (tentativa + 1))
+    if not saida:
+        raise ultimo_erro or RuntimeError("quote API sem caps")
+    return saida

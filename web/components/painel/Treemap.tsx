@@ -4,6 +4,14 @@ import { useMemo, useState } from "react";
 
 type ItemMapa = { t: string; setor: string | null; var_pct: number; mktcap_bi: number | null };
 
+/** Origem dos pesos do mapa (internos.mapa_pesos do snapshot). */
+export type PesosMapa = {
+  fonte: string | null;
+  data: string | null;
+  n_com_peso: number;
+  n_total: number;
+};
+
 type Retangulo = {
   item: ItemMapa;
   x: number;
@@ -87,7 +95,7 @@ function squarify(itens: { item: ItemMapa; peso: number }[]): Retangulo[] {
   return saida;
 }
 
-export default function Treemap({ mapa }: { mapa: ItemMapa[] }) {
+export default function Treemap({ mapa, pesos }: { mapa: ItemMapa[]; pesos?: PesosMapa | null }) {
   const [setor, setSetor] = useState<string>("todos");
   const setores = useMemo(
     () => [...new Set(mapa.map((m) => m.setor ?? "—"))].sort(),
@@ -98,12 +106,20 @@ export default function Treemap({ mapa }: { mapa: ItemMapa[] }) {
     [mapa, setor],
   );
   const retangulos = useMemo(() => {
+    // Peso mínimo = menor valor de mercado conhecido (não um "1"
+    // arbitrário): papel sem peso entra visível sem distorcer os
+    // demais. Sem nenhum peso, áreas iguais — e a legenda declara.
+    const conhecidos = filtrados
+      .map((m) => m.mktcap_bi)
+      .filter((v): v is number => v !== null && v > 0);
+    const pesoMinimo = conhecidos.length ? Math.min(...conhecidos) : 1;
     const comPeso = filtrados
-      .map((item) => ({ item, peso: item.mktcap_bi ?? 1 }))
+      .map((item) => ({ item, peso: item.mktcap_bi ?? pesoMinimo }))
       .sort((a, b) => b.peso - a.peso);
     return squarify(comPeso);
   }, [filtrados]);
   const semCap = mapa.some((m) => m.mktcap_bi === null);
+  const comPeso = pesos?.fonte != null && pesos.n_com_peso > 0;
   return (
     <div>
       <p>
@@ -155,9 +171,22 @@ export default function Treemap({ mapa }: { mapa: ItemMapa[] }) {
         ))}
       </svg>
       <p className="discreto">
-        Área proporcional ao valor de mercado (preço × ações do EDGAR); cor = variação
-        do dia (verde alta, vermelho queda; saturação em ±3%).
-        {semCap ? " Papéis sem ações no EDGAR entram com peso mínimo." : ""}
+        {comPeso ? (
+          <>
+            Área proporcional ao valor de mercado — {pesos!.fonte}
+            {pesos!.data ? `, ${pesos!.data}` : ""}; {pesos!.n_com_peso} de{" "}
+            {pesos!.n_total} papéis com peso
+            {semCap ? "; os demais entram com o peso mínimo conhecido" : ""});
+            cor = variação do dia (verde alta, vermelho queda; saturação em
+            ±3%).
+          </>
+        ) : (
+          <>
+            Sem valor de mercado nesta rodada: retângulos de área igual — só
+            a cor informa a variação do dia (verde alta, vermelho queda;
+            saturação em ±3%).
+          </>
+        )}
       </p>
     </div>
   );

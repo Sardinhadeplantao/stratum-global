@@ -399,6 +399,49 @@ def montar_snapshot(series_por_chave, strip_zq, data_coleta, sondas=None,
                     caps[t] = round(precos[-1] * acoes_em_ref[t] / 1e9, 2)
             for item in internos.get("mapa") or []:
                 item["mktcap_bi"] = caps.get(item["t"])
+        # Pesos do treemap: EDGAR (preço × ações) quando chega; senão o
+        # valor de mercado do Yahoo (a SEC responde 403 aos runners e o
+        # mapa saía com áreas iguais prometendo proporcionalidade —
+        # defeito de 01/12/2026). Fonte, data e cobertura declaradas.
+        mapa = internos.get("mapa") or []
+        fonte_pesos = None
+        data_pesos = None
+        if any(item.get("mktcap_bi") for item in mapa):
+            fonte_pesos = ("preço de fechamento × ações em circulação "
+                           "(EDGAR)")
+            data_pesos = ref.isoformat()
+        caps_yahoo = documentos.get("mktcap_por_ticker") or {}
+        if caps_yahoo:
+            # Multi-classe (GOOG/GOOGL etc.): o marketCap do Yahoo é o
+            # da companhia inteira em cada classe — ratear pelo CIK
+            # para não contar a companhia duas vezes.
+            por_cik = {}
+            for c in lista_sp:
+                if c.get("cik"):
+                    por_cik.setdefault(str(c["cik"]), []).append(c["ticker"])
+            caps_ajustados = dict(caps_yahoo)
+            for tickers_cik in por_cik.values():
+                com_cap = [t for t in tickers_cik if caps_yahoo.get(t)]
+                if len(com_cap) > 1:
+                    companhia = max(caps_yahoo[t] for t in com_cap)
+                    for t in com_cap:
+                        caps_ajustados[t] = companhia / len(com_cap)
+            caps_yahoo = caps_ajustados
+            for item in mapa:
+                if item.get("mktcap_bi") is None and caps_yahoo.get(item["t"]):
+                    item["mktcap_bi"] = round(caps_yahoo[item["t"]] / 1e9, 2)
+            if fonte_pesos is None and any(
+                    item.get("mktcap_bi") for item in mapa):
+                fonte_pesos = "valor de mercado (Yahoo Finance)"
+                data_pesos = documentos.get("mktcap_data")
+        internos["mapa_pesos"] = {
+            "fonte": fonte_pesos, "data": data_pesos,
+            "n_com_peso": sum(1 for item in mapa if item.get("mktcap_bi")),
+            "n_total": len(mapa),
+        }
+        if internos.get("peso_tech") is None and caps_yahoo:
+            internos["peso_tech"] = BR.peso_tech_por_caps(
+                lista_sp, caps_yahoo, ref)
 
     fear_greed = FG.bloco_fear_greed(series, internos, ref)
     rrg, rrg_extras, rrg_cross = RRG.bloco_rrg(series, ref)

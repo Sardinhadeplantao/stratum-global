@@ -198,8 +198,27 @@ def _coletar_constituintes(engine, hoje, limite):
                                          for d, f in splits]
     db_painel.gravar_coleta_bruta(engine, "splits", hoje, splits_todos,
                                   None)
+    # Valor de mercado dos constituintes do S&P (pesos do treemap e do
+    # peso de tech): a rota EDGAR de ações responde 403 aos runners, e
+    # sem peso o treemap saía com áreas iguais prometendo
+    # proporcionalidade (defeito de 01/12/2026). Yahoo é fonte já
+    # coletada; falha aqui não derruba o lote — a última coleta boa do
+    # banco segue valendo, com a data declarada no snapshot.
+    caps_info = {}
+    try:
+        caps = yahoo.valores_de_mercado(
+            [_ticker_yahoo(t) for t in tickers_sp])
+        caps_por_ticker = {t: caps[_ticker_yahoo(t)] for t in tickers_sp
+                           if _ticker_yahoo(t) in caps}
+        if caps_por_ticker:
+            db_painel.gravar_coleta_bruta(
+                engine, "mktcap_yahoo", hoje,
+                {"data": hoje.isoformat(), "caps": caps_por_ticker}, None)
+        caps_info = {"n_caps": len(caps_por_ticker)}
+    except Exception as e:
+        caps_info = {"n_caps": 0, "erro_caps": _erro_legivel(e)}
     return obs, {"n_sp": len(lista_sp), "n_ndx": len(lista_ndx),
-                 "falhas_yahoo": len(falhas)}
+                 "falhas_yahoo": len(falhas), **caps_info}
 
 
 def _edgar_empresa(engine, cik, com_lucro, agora):
@@ -388,6 +407,7 @@ def _documentos_para_snapshot(engine, extra_ndx):
         return doc["coletado_em"] if doc else None
 
     listas = payload_de("constituintes") or {}
+    mktcap = payload_de("mktcap_yahoo") or {}
     return {
         "cftc": payload_de("cftc"),
         "liqn": payload_de("liqn"),
@@ -397,6 +417,8 @@ def _documentos_para_snapshot(engine, extra_ndx):
         "lista_sp": listas.get("lista_sp") or [],
         "lista_ndx": listas.get("lista_ndx") or [],
         "acoes_por_ticker": extra_ndx.get("acoes_por_ticker") or {},
+        "mktcap_por_ticker": mktcap.get("caps") or {},
+        "mktcap_data": mktcap.get("data"),
         "edgar_coberturas": extra_ndx.get("coberturas") or [],
         "edgar_falhas": extra_ndx.get("falhas_edgar") or 0,
         "edgar_primeiro_erro": extra_ndx.get("edgar_primeiro_erro"),

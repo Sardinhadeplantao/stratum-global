@@ -184,8 +184,9 @@ export default function PainelHoje() {
                 <dt>Peso de tecnologia</dt>
                 <dd>
                   {num(int.peso_tech.pct, 1)}% do valor de mercado do índice (US${" "}
-                  {num(int.peso_tech.tech_bi, 0)} bi de US$ {num(int.peso_tech.total_bi, 0)}{" "}
-                  bi; {int.peso_tech.n_com_cik} papéis com ações do EDGAR).
+                  {num(int.peso_tech.tech_usd_tri)} tri de US${" "}
+                  {num(int.peso_tech.total_usd_tri)} tri; {int.peso_tech.n_com_cik}{" "}
+                  papéis com valor de mercado — {int.peso_tech.fonte}).
                 </dd>
               </>
             )}

@@ -21,7 +21,7 @@ export default function Mapa() {
               altas × {int.recuos} baixas. Passe o cursor sobre um retângulo para o
               detalhe do papel.
             </p>
-            <Treemap mapa={int.mapa} />
+            <Treemap mapa={int.mapa} pesos={int.mapa_pesos} />
             <div className="tabela-rolagem">
               <table>
                 <thead><tr><th>Maiores altas</th><th>Dia</th><th>Maiores baixas</th><th>Dia</th></tr></thead>

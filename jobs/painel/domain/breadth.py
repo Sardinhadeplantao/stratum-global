@@ -252,4 +252,31 @@ def peso_tech(constituintes, precos_crus, acoes_por_ticker, ref):
     return {"pct": S.arred(100.0 * tech / total, 1),
             "tech_usd_tri": S.arred(tech / 1e12, 2),
             "total_usd_tri": S.arred(total / 1e12, 2),
-            "n_com_cik": n, "data": ref.isoformat()}
+            "n_com_cik": n, "data": ref.isoformat(),
+            "fonte": "preço de fechamento × ações em circulação (EDGAR)"}
+
+
+def peso_tech_por_caps(constituintes, caps, ref):
+    """Peso de Information Technology a partir de valores de mercado.
+
+    Rota de reserva quando as ações do EDGAR não chegam (a SEC
+    responde 403 aos runners): caps {ticker: US$} do Yahoo. Mesma
+    definição do peso_tech — só muda o insumo, declarado na fonte.
+    """
+    total = tech = 0.0
+    n = 0
+    for c in constituintes:
+        cap = caps.get(c["ticker"])
+        if not cap:
+            continue
+        total += cap
+        n += 1
+        if c.get("setor") == "Information Technology":
+            tech += cap
+    if not total:
+        return None
+    return {"pct": S.arred(100.0 * tech / total, 1),
+            "tech_usd_tri": S.arred(tech / 1e12, 2),
+            "total_usd_tri": S.arred(total / 1e12, 2),
+            "n_com_cik": n, "data": ref.isoformat(),
+            "fonte": "valor de mercado (Yahoo Finance)"}
