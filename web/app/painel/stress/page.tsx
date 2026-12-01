@@ -1,6 +1,6 @@
 import CabecalhoPainel, { RodapePainel, Selo, SemRodada } from "@/components/painel/CabecalhoPainel";
 import { dia, linhaMinigrafico } from "@/lib/formatar";
-import { lerPainel, num, sinal } from "@/lib/painel";
+import { lerPainel, num, sinal, type FamiliaVol } from "@/lib/painel";
 
 export const metadata = { title: "Stress & Vol · Painel de Mercado" };
 
@@ -35,13 +35,13 @@ export default function StressVol() {
           <table>
             <thead><tr><th>Índice</th><th>Valor</th><th>Percentil (histórico)</th><th>1 sessão</th><th>5 sessões</th></tr></thead>
             <tbody>
-              {v.familia.map((f: any) => (
+              {(v.familia as FamiliaVol[]).map((f) => (
                 <tr key={f.id}>
                   <td>{f.nome}</td>
                   <td>{num(f.valor)}</td>
                   <td>{num(f.percentil, 1)}</td>
-                  <td>{sinal(f.var_1s_pct)}%</td>
-                  <td>{sinal(f.var_5s_pct)}%</td>
+                  <td>{sinal(f.var_1d_pct)}%</td>
+                  <td>{sinal(f.var_5d_pct)}%</td>
                 </tr>
               ))}
             </tbody>

@@ -125,6 +125,24 @@ export type EntradaCatalogo = {
   desde: string;
 };
 
+/** Família de volatilidade (volatilidade.familia do snapshot).
+ *  Os campos de variação são var_1d_pct/var_5d_pct — a página lia
+ *  var_1s_pct/var_5s_pct e mostrava "—%" com o dado presente
+ *  (defeito de 01/12/2026). Tipo nomeado para o TypeScript barrar
+ *  troca de nome de campo. */
+export type FamiliaVol = {
+  id: string;
+  nome: string;
+  indice: string;
+  detalhe: string;
+  valor: number | null;
+  data: string;
+  var_1d_pct: number | null;
+  var_5d_pct: number | null;
+  percentil: number | null;
+  desde: string;
+};
+
 export type SerieDetalhe = {
   key: string;
   nome: string;
