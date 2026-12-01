@@ -478,9 +478,13 @@ def main():
           f"· situação {relatorio['situacao']}")
     for nome, r in relatorio["fontes"].items():
         if r["situacao"] == "ok":
-            print(f"  {nome}: {r['lidos']} lidos, {r['novos']} novos")
+            print(f"  {nome}: {r.get('lidos', 0)} lidos, "
+                  f"{r.get('novos', 0)} novos")
+        elif r["situacao"] == "bloqueado":
+            print(f"  {nome}: BLOQUEADO (fonte responde 403; selo "
+                  f"vermelho, entrada manual assistida)")
         else:
-            print(f"  {nome}: FALHOU — {r['erro']}")
+            print(f"  {nome}: FALHOU — {r.get('erro', '?')}")
     print(f"  frescor: {relatorio['frescor_resumo']}")
     for aviso in relatorio.get("avisos", []):
         print(f"  aviso: {aviso}")

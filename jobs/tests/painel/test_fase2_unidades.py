@@ -99,3 +99,42 @@ def test_catalogo_entrada():
     detalhe = CAT.serie_detalhe(serie, serie[-1][0])
     assert detalhe["n_obs"] == 300
     assert detalhe["semanal"]
+
+
+def test_lista_ndx_parse_wikipedia(monkeypatch):
+    """Regressão 01/12: a tabela real tem atributos em <tr>/<td> e a
+    célula da Alphabet traz "(Class A)" depois do link."""
+    from painel.connectors import constituintes as C
+
+    html = open("tests/painel/fixtures/fase2/ndx_wikipedia_tabela.html",
+                encoding="utf-8").read()
+
+    class Resposta:
+        status_code = 200
+        text = f'<table id="constituents">{html}'
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr(C.requests, "get", lambda *a, **k: Resposta())
+    lista = C.lista_ndx()
+    assert len(lista) == 101
+    tickers = {c["ticker"] for c in lista}
+    assert {"GOOGL", "GOOG", "AAPL", "NVDA"} <= tickers
+
+
+def test_conferencia_rodada_documentos_sem_lidos():
+    """Regressão 01/12: fontes-documento (CFTC/LIQN/ICI/Cripto) não têm
+    lidos/novos — a conferência da rodada não pode quebrar por isso."""
+    relatorio = {"fontes": {
+        "CFTC": {"situacao": "ok", "referencia": "2026-11-24"},
+        "ICI": {"situacao": "bloqueado", "tentativas": []},
+        "FRED": {"situacao": "falhou", "erro": "timeout"}}}
+    # Espelha o laço de impressão de robo_painel.main
+    for nome, r in relatorio["fontes"].items():
+        if r["situacao"] == "ok":
+            _ = f"{nome}: {r.get('lidos', 0)} lidos, {r.get('novos', 0)} novos"
+        elif r["situacao"] == "bloqueado":
+            _ = f"{nome}: BLOQUEADO"
+        else:
+            _ = f"{nome}: FALHOU — {r.get('erro', '?')}"

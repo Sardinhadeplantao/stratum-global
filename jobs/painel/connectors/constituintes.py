@@ -29,7 +29,7 @@ UA_SEC = {"User-Agent": "Stratum Global - Painel de Mercado "
 
 URL_SP = ("https://raw.githubusercontent.com/datasets/"
           "s-and-p-500-companies/main/data/constituents.csv")
-URL_NDX = "https://en.wikipedia.org/wiki/Nasdaq-100"
+URL_NDX = "https://en.wikipedia.org/wiki/List_of_NASDAQ-100_companies"
 URL_CIK = "https://www.sec.gov/files/company_tickers.json"
 URL_CONCEITO = "https://data.sec.gov/api/xbrl/companyconcept/CIK{cik:010d}/{taxonomia}/{conceito}.json"
 
@@ -97,13 +97,16 @@ def lista_ndx():
     r = requests.get(URL_NDX, headers=UA_NAV, timeout=60)
     r.raise_for_status()
     html = r.text
-    # Tabela de constituintes: linhas com ticker em <td>...<a ...>TICKER</a>
+    # Tabela de constituintes (id="constituents"): linhas
+    # <tr ...><td ...>TICKER</td><td ...><a ...>Empresa</a></td>...
     saida = []
     vistos = set()
+    trecho = html[html.find('id="constituents"'):]
     padrao = re.compile(
-        r"<tr>\s*<td>(?:<a[^>]*>)?([A-Z][A-Z0-9.\-]{0,9})(?:</a>)?</td>\s*"
-        r"<td>(?:<a[^>]*>)?([^<]{2,60})(?:</a>)?</td>", re.I)
-    for ticker, nome in padrao.findall(html):
+        r"<tr[^>]*>\s*<td[^>]*>(?:<a[^>]*>)?([A-Z][A-Z0-9.\-]{0,9})"
+        r"(?:</a>)?</td>\s*<td[^>]*>(?:<a[^>]*>)?([^<]{2,60})",
+        re.I)
+    for ticker, nome in padrao.findall(trecho):
         ticker = ticker.strip().upper()
         if ticker in vistos or len(ticker) > 6:
             continue
