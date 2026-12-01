@@ -1,19 +1,31 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import CabecalhoPainel, { RodapePainel, SemRodada } from "@/components/painel/CabecalhoPainel";
 import { GraficoLinha } from "@/components/painel/Graficos";
 import { dia } from "@/lib/formatar";
 import { lerPainel, lerSerie, listarSeries, num, sinal } from "@/lib/painel";
 
 export function generateStaticParams() {
-  return listarSeries().map((key) => ({ key }));
+  const chaves = listarSeries();
+  // Export estático exige ao menos um parâmetro: sem rodada ainda
+  // (banco efêmero das branches), gera a página de reserva.
+  return (chaves.length ? chaves : ["indisponivel"]).map((key) => ({ key }));
 }
 
 export default function SerieDetalhe({ params }: { params: { key: string } }) {
   const p = lerPainel();
   if (!p) return <SemRodada />;
   const s = lerSerie(params.key);
-  if (!s) notFound();
+  if (!s) {
+    return (
+      <main className="pagina">
+        <CabecalhoPainel p={p} aba="/painel/catalogo/" />
+        <p className="sem-dado-texto">
+          Série sem dado nesta rodada. Volte ao <Link href="/painel/catalogo/">catálogo</Link>.
+        </p>
+        <RodapePainel p={p} />
+      </main>
+    );
+  }
   const entrada = p.catalogo.find((c) => c.key === params.key);
   return (
     <main className="pagina">
