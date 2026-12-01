@@ -181,19 +181,29 @@ _BULK = {}
 
 
 def _baixar_bulk(url, nome):
-    """Baixa o ZIP bulk da SEC uma vez por processo (streaming)."""
+    """Baixa o ZIP bulk da SEC uma vez por processo (streaming).
+
+    Falha também é cacheada: se o host bloqueia, não tenta baixar
+    1,4 GB de novo a cada empresa.
+    """
     if nome in _BULK:
+        if _BULK[nome] is None:
+            raise ErroSecBloqueada(f"bulk {nome} indisponível nesta rodada")
         return _BULK[nome]
     import os
     import zipfile
 
     caminho = os.path.join("/tmp", nome)
-    with requests.get(url, headers=UA_SEC, stream=True,
-                      timeout=600) as r:
-        r.raise_for_status()
-        with open(caminho, "wb") as f:
-            for parte in r.iter_content(chunk_size=1 << 20):
-                f.write(parte)
+    try:
+        with requests.get(url, headers=UA_SEC, stream=True,
+                          timeout=600) as r:
+            r.raise_for_status()
+            with open(caminho, "wb") as f:
+                for parte in r.iter_content(chunk_size=1 << 20):
+                    f.write(parte)
+    except Exception:
+        _BULK[nome] = None
+        raise
     z = zipfile.ZipFile(caminho)
     _BULK[nome] = z
     return z
