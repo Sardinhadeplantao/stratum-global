@@ -8,13 +8,42 @@ import os
 
 
 def escrever(payload, caminho):
+    """painel.json + catalogo.json + series/<chave>.json + agora.json.
+
+    `_series_detalhe` sai do payload principal e vira um arquivo por
+    série (páginas de detalhe do site). O `agora.json` (faixa ao vivo)
+    é gerado aqui e também pelo passo do robô de 15 min.
+    """
     pasta = os.path.dirname(caminho)
     if pasta:
         os.makedirs(pasta, exist_ok=True)
+    detalhes = payload.pop("_series_detalhe", {}) or {}
     temporario = caminho + ".tmp"
     with open(temporario, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False)
     os.replace(temporario, caminho)
+    if detalhes:
+        pasta_series = os.path.join(pasta or ".", "series")
+        os.makedirs(pasta_series, exist_ok=True)
+        for chave, detalhe in detalhes.items():
+            destino = os.path.join(pasta_series, f"{chave}.json")
+            tmp = destino + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"key": chave, **detalhe}, f, ensure_ascii=False)
+            os.replace(tmp, destino)
+        with open(os.path.join(pasta or ".", "catalogo.json"), "w",
+                  encoding="utf-8") as f:
+            json.dump({"refDate": payload["meta"]["refDate"],
+                       "series": payload.get("catalogo") or []},
+                      f, ensure_ascii=False)
+    try:
+        from . import agora as AGORA
+        agora = AGORA.montar_agora(payload)
+        with open(os.path.join(pasta or ".", "agora.json"), "w",
+                  encoding="utf-8") as f:
+            json.dump(agora, f, ensure_ascii=False)
+    except Exception as e:
+        print(f"agora: não gerado ({type(e).__name__})")
     return caminho
 
 
