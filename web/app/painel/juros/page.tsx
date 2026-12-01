@@ -78,7 +78,7 @@ export default function JurosMacro() {
         )}
         <p className="discreto">
           Taxa terminal precificada: {num(p.juros.taxa_terminal_precificada, 3)}% em{" "}
-          {p.juros.taxa_terminal_vencimento}. Kalshi e Polymarket entram na Fase 2.
+          {p.juros.taxa_terminal_vencimento}. Kalshi e Polymarket: fora por ora (retomada pendente de decisão).
         </p>
       </section>
 
