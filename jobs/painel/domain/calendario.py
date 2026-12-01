@@ -11,6 +11,14 @@ sexta/segunda quando o feriado cai no fim de semana, mais a lista explícita
 de fechamentos extraordinários conhecidos.
 """
 import datetime as dt
+from zoneinfo import ZoneInfo
+
+FUSO_NY = ZoneInfo("America/New_York")
+
+# Margem depois do fechamento para a barra do dia contar como fechamento
+# (o Yahoo publica a barra parcial durante a sessão; ela só vira
+# fechamento depois que a sessão encerra).
+MARGEM_FECHAMENTO = dt.timedelta(minutes=5)
 
 # Fechamentos extraordinários (luto nacional, eventos) — lista explícita.
 FECHAMENTOS_EXTRA = {
@@ -117,18 +125,56 @@ def eh_meio_pregao(data):
     return False
 
 
-def ref_date(hoje, ultima_data_com_dado=None):
+def ref_date(hoje, ultima_data_com_dado=None, agora=None):
     """Data de referência do snapshot.
 
-    O refDate é o último pregão normal até hoje; se a coleta ainda não tem
-    dado desse pregão (rodada da manhã antes do fechamento), usa o pregão
-    anterior com dado. `ultima_data_com_dado` é a data mais recente presente
-    nas séries diárias coletadas.
+    O refDate é o último pregão ENCERRADO: com `agora` (datetime), a
+    barra parcial da sessão corrente não avança a referência — ela só
+    conta depois do fechamento (+ margem). Sem `agora`, vale a regra
+    antiga por data (último pregão até hoje). Se a coleta ainda não tem
+    dado do pregão encerrado, usa o pregão anterior com dado.
     """
-    candidato = ultimo_pregao(hoje)
+    if agora is not None:
+        candidato = ultimo_pregao_encerrado(agora)
+    else:
+        candidato = ultimo_pregao(hoje)
     if ultima_data_com_dado is not None and ultima_data_com_dado < candidato:
         candidato = ultimo_pregao(ultima_data_com_dado)
     return candidato
+
+
+def _com_fuso(agora):
+    """Datetime ingênuo é tratado como UTC (o robô sempre passa com fuso)."""
+    return agora if agora.tzinfo is not None else agora.replace(
+        tzinfo=dt.timezone.utc)
+
+
+def horario_fechamento(data):
+    """(hora, minuto) ET do fechamento: 13:00 em meio-pregão, 16:00 normal."""
+    return (13, 0) if eh_meio_pregao(data) else (16, 0)
+
+
+def sessao_encerrada(data, agora):
+    """True se a sessão de `data` já encerrou (com margem) em `agora`.
+
+    Dia sem pregão não tem barra parcial: conta como encerrado (o
+    pregão anterior já fechou).
+    """
+    if not eh_pregao(data):
+        return True
+    hora, minuto = horario_fechamento(data)
+    fechamento = dt.datetime(data.year, data.month, data.day, hora, minuto,
+                             tzinfo=FUSO_NY) + MARGEM_FECHAMENTO
+    return _com_fuso(agora).astimezone(FUSO_NY) >= fechamento
+
+
+def ultimo_pregao_encerrado(agora):
+    """Último pregão cuja sessão já encerrou no instante `agora`."""
+    agora_ny = _com_fuso(agora).astimezone(FUSO_NY)
+    d = ultimo_pregao(agora_ny.date())
+    if not sessao_encerrada(d, agora):
+        d = pregao_anterior(d)
+    return d
 
 
 def info_pregao(ref, hoje):

@@ -5,6 +5,7 @@ Espelha as chaves do payload atual onde prático. Blocos da Fase 2 entram
 explicitamente como pendentes (nunca fingidos). O site só mostra este
 JSON — nenhum cálculo no navegador.
 """
+import copy
 import datetime as dt
 
 from .domain import (atribuicao as ATR, calendario as CAL, credito as CRED,
@@ -122,9 +123,60 @@ def _historico_termometros(series_por_chave, ref, dias=504):
     return {"termometro_v1": v1, "termometro_v2": v2, "termometro_v3": v3}
 
 
-def montar_snapshot(series_por_chave, strip_zq, data_coleta, sondas=None):
-    """series_por_chave: {chave: [(data, valor)]}; strip_zq: {(ano,mes): {...}}."""
+def _preservar_valuation(anterior, ref):
+    """Valuation do snapshot anterior, se ele ainda for "bom".
+
+    Bom = lucro do Shiller dentro do limite de atraso em relação ao
+    refDate de hoje. Devolve (valuacao, valuacao2) com fonte_status
+    marcado como preservado, ou (None, None) sem anterior bom.
+    """
+    if not anterior:
+        return None, None
+    val_ant = anterior.get("valuacao")
+    val2_ant = anterior.get("valuacao2")
+    if not val_ant or not val2_ant:
+        return None, None
+    lucro_mes = (val_ant.get("fonte_status") or {}).get("lucro_mes") or ""
+    try:
+        ano, mes = (int(x) for x in lucro_mes.split("-"))
+    except (ValueError, AttributeError):
+        return None, None
+    atraso = (ref.year - ano) * 12 + (ref.month - mes)
+    if atraso > VAL.LIMITE_ATRASO_LUCRO_MESES:
+        return None, None
+    valuacao = copy.deepcopy(val_ant)
+    valuacao2 = copy.deepcopy(val2_ant)
+    fs = valuacao.setdefault("fonte_status", {})
+    preco_data = fs.get("preco_data") or anterior.get("meta", {}).get("refDate")
+    aviso = ("Arquivo do Shiller indisponível ou atrasado — valores de "
+             f"{preco_data} preservados, sem recálculo.")
+    fs["preservado"] = True
+    fs["preservado_em"] = ref.isoformat()
+    fs["aviso"] = aviso
+    fs["rotulo"] = f"{fs.get('rotulo', '')} — preservado em {ref.isoformat()}"
+    return valuacao, valuacao2
+
+
+def montar_snapshot(series_por_chave, strip_zq, data_coleta, sondas=None,
+                    anterior=None, diagnostico_shiller=None):
+    """series_por_chave: {chave: [(data, valor)]}; strip_zq: {(ano,mes): {...}}.
+
+    `anterior` é o payload do snapshot anterior (preservação do
+    valuation quando o arquivo do Shiller está velho) e
+    `diagnostico_shiller` a lista de tentativas do coletor (avisos).
+    """
     series = {c: S.ordenar(s) for c, s in series_por_chave.items()}
+
+    # refDate = último pregão ENCERRADO: a barra parcial da sessão
+    # corrente (Yahoo intradiário) não avança a referência nem entra
+    # nos cálculos de fechamento (correção de 01/12/2026). O strip ZQ
+    # do FedWatch é intradiário por natureza e fica como está, datado.
+    agora = CAL._com_fuso(data_coleta)
+    hoje = agora.astimezone(CAL.FUSO_NY).date()
+    ultima_com_dado = _max_data(series, ["spx", "vix"])
+    ref = CAL.ref_date(hoje, ultima_com_dado, agora=agora)
+    series = {c: S.ate(s, ref) for c, s in series.items()}
+
     # séries derivadas usadas por vários blocos
     series["vix_vix3m"] = S.razao(series.get("vix", []), series.get("vix3m", []))
     series["us10y"] = MAC.mesclar_yield(series.get("dgs10", []), series.get("tnx", []))
@@ -133,10 +185,6 @@ def montar_snapshot(series_por_chave, strip_zq, data_coleta, sondas=None):
     series["us3m"] = MAC.mesclar_yield(series.get("dgs3mo", []), series.get("irx", []))
     series["curva_10y2y"] = S.diferenca(series["us10y"], series.get("dgs2", []))
     series["curva_10y3m"] = S.diferenca(series["us10y"], series["us3m"])
-
-    hoje = data_coleta.date()
-    ultima_com_dado = _max_data(series, ["spx", "vix"])
-    ref = CAL.ref_date(hoje, ultima_com_dado)
 
     v1, v2, v2_detalhe = TER.termometro_v1_v2(series, ref)
     v3 = TER.termometro_v3(series, ref)
@@ -197,25 +245,54 @@ def montar_snapshot(series_por_chave, strip_zq, data_coleta, sondas=None):
     cpi_s = S.ate(series.get("cpi", []), ref)
     if cpi_s:
         cpi_fred = cpi_s[-1][1]
-    valuacao = VAL.bloco_valuation(registro, series.get("spx", []),
-                                  series.get("real10y", []), cpi_fred, ref)
+
+    # Trava de sanidade do valuation (correção de 01/12/2026): arquivo
+    # do Shiller com lucro velho demais não gera número corrente —
+    # preserva os últimos valores bons ou suspende o bloco, sempre com
+    # o selo sinalizando. Número errado nunca sai como corrente.
+    avisos = []
+    for t in diagnostico_shiller or []:
+        avisos.append(f"Shiller — {t['fonte']}: {t['resultado']} "
+                      f"({t['detalhe']})")
+    mes_lucro, atraso_lucro = VAL.mes_lucro_e_atraso(registro, ref)
+    shiller_defasado = VAL.lucro_defasado(registro, ref)
+    valuacao = None
     valuacao2 = None
-    if valuacao:
-        lucro = valuacao.pop("_lucro_ttm")
-        valuacao.pop("_mes_lucro", None)
-        spx_r = S.ate(series.get("spx", []), ref)
-        valuacao2 = {
-            "sp_bandas": VAL.bandas_sp(registro, lucro, spx_r[-1][1], ref),
-            "sp_bandas_desde": "1960-02-01",
-            "ndx_bandas": None,
-            "ndx_estado": {"estado": "pendente_fase2",
-                           "detalhe": "Bandas do Nasdaq-100 entram na Fase 2 (agregação dos constituintes)."},
-            "decomposicao": VAL.decomposicao(registro, series.get("spx", []), ref),
-            "lucros": VAL.lucros(registro, series.get("cpatax", []),
-                                 series.get("gdp", []), ref),
-            "divergencia": None,
-            "leitura": None,
-        }
+    if shiller_defasado:
+        mes_txt = (f"{mes_lucro.year:04d}-{mes_lucro.month:02d}"
+                   if mes_lucro else "nenhum")
+        aviso = (f"Arquivo do Shiller indisponível ou atrasado (lucro "
+                 f"mais fresco: {mes_txt}"
+                 + (f", {atraso_lucro} meses" if atraso_lucro is not None
+                    else "")
+                 + ") — valuation não recalculado.")
+        valuacao, valuacao2 = _preservar_valuation(anterior, ref)
+        if valuacao:
+            aviso += " " + valuacao["fonte_status"]["aviso"]
+        else:
+            aviso += (" Sem valores bons anteriores — valuation suspenso "
+                      "até a fonte voltar.")
+        avisos.append(aviso)
+    else:
+        valuacao = VAL.bloco_valuation(registro, series.get("spx", []),
+                                       series.get("real10y", []), cpi_fred,
+                                       ref)
+        if valuacao:
+            lucro = valuacao.pop("_lucro_ttm")
+            valuacao.pop("_mes_lucro", None)
+            spx_r = S.ate(series.get("spx", []), ref)
+            valuacao2 = {
+                "sp_bandas": VAL.bandas_sp(registro, lucro, spx_r[-1][1], ref),
+                "sp_bandas_desde": "1960-02-01",
+                "ndx_bandas": None,
+                "ndx_estado": {"estado": "pendente_fase2",
+                               "detalhe": "Bandas do Nasdaq-100 entram na Fase 2 (agregação dos constituintes)."},
+                "decomposicao": VAL.decomposicao(registro, series.get("spx", []), ref),
+                "lucros": VAL.lucros(registro, series.get("cpatax", []),
+                                     series.get("gdp", []), ref),
+                "divergencia": None,
+                "leitura": None,
+            }
 
     faixa_fed = (None, None)
     sup = S.ate(series.get("dfedtaru", []), ref)
@@ -295,6 +372,22 @@ def montar_snapshot(series_por_chave, strip_zq, data_coleta, sondas=None):
         "niveis": _ultima_data(series.get("spx", [])),
     }
     selo = FRE.selo(datas_blocos, hoje)
+    # O selo do valuation reflete o lucro do Shiller, não só o preço:
+    # arquivo defasado → vermelho com o aviso; atraso no limite → âmbar.
+    if shiller_defasado:
+        for bloco in selo:
+            if bloco["id"] in ("valuacao", "bandas_sp"):
+                bloco["status"] = "vermelho"
+                bloco["detalhe"] = avisos[-1]
+    elif atraso_lucro is not None and atraso_lucro >= VAL.LIMITE_ATRASO_LUCRO_MESES:
+        for bloco in selo:
+            if bloco["id"] in ("valuacao", "bandas_sp") \
+                    and bloco["status"] == "verde":
+                bloco["status"] = "ambar"
+                bloco["detalhe"] = (
+                    f"Lucro do Shiller com {atraso_lucro} meses "
+                    f"({mes_lucro.year:04d}-{mes_lucro.month:02d}) — no "
+                    f"limite do esperado (publicação com ~2 meses).")
 
     graficos = _historico_termometros(series, ref)
     graficos["spx"] = [[d.isoformat(), S.arred(v, 2)] for d, v in spx_r[-504:]]
@@ -308,6 +401,11 @@ def montar_snapshot(series_por_chave, strip_zq, data_coleta, sondas=None):
                           for d, v in S.ate(series.get("hy_oas", []), ref)[-756:]]
     graficos["pe_mensal"] = [[d.isoformat(), S.arred(v, 2)]
                              for d, v in VAL.serie_pe_mensal(registro)[-240:]]
+    if shiller_defasado and valuacao and anterior:
+        # valuation preservado: o gráfico acompanha os valores exibidos
+        pe_ant = (anterior.get("graficos") or {}).get("pe_mensal")
+        if pe_ant:
+            graficos["pe_mensal"] = pe_ant
 
     pendentes = [b["id"] for b in selo if b["status"] == "pendente"]
     return {
@@ -347,6 +445,7 @@ def montar_snapshot(series_por_chave, strip_zq, data_coleta, sondas=None):
         "fx_vol_composto": fx_composto,
         "valores": valores,
         "graficos": graficos,
+        "avisos": avisos,
         "sondas": sondas or [],
         "pendentes_fase2": pendentes,
     }
