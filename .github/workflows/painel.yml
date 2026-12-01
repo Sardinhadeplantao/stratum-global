@@ -112,6 +112,8 @@ jobs:
           ]
           texto = "\n".join(linhas)
           print(texto)
+          for linha in linhas:
+              print(f"::notice title=Conferência da rodada::{linha}")
           import os
           resumo = os.environ.get("GITHUB_STEP_SUMMARY")
           if resumo:
