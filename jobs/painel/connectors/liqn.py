@@ -21,12 +21,18 @@ import requests
 URL = "https://api.liqn.ai/mcp"
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"}
 
-# (chave do bloco, palavras-chave no nome/descrição da tool)
+# Tools fixas verificadas ao vivo em 01/12/2026 (catálogo MCP do LIQN):
+# get_macro_regime traz regime implícito + confiança de recessão
+# (all_regimes) + trading_date no envelope; get_factor_rotation traz
+# os quadrantes de fatores. A descoberta por palavra-chave fica como
+# reserva se os nomes mudarem.
+TOOLS_FIXAS = {
+    "regime": "get_macro_regime",
+    "rotacao": "get_factor_rotation",
+}
 BUSCAS = [
-    ("regime", ("regime",)),
-    ("recessao", ("recession", "recessao")),
-    ("rotacao", ("rotation", "factor", "ranking", "laggard", "leader")),
-    ("exposicao", ("exposure", "positioning")),
+    ("regime", ("macro_regime", "regime")),
+    ("rotacao", ("factor_rotation", "rotation")),
 ]
 
 
@@ -121,9 +127,16 @@ def _texto_da_tool(resultado):
 
 
 def _escolher_tools(tools):
-    """Mapeia chave do bloco → nome da tool (primeira que casa)."""
+    """Mapeia chave do bloco → nome da tool (fixa se existir; senão a
+    primeira que casa por palavra-chave)."""
+    nomes = {t.get("name") for t in tools}
     escolhidas = {}
+    for chave, fixa in TOOLS_FIXAS.items():
+        if fixa in nomes:
+            escolhidas[chave] = fixa
     for chave, palavras in BUSCAS:
+        if chave in escolhidas:
+            continue
         for tool in tools:
             nome = (tool.get("name") or "").lower()
             desc = (tool.get("description") or "").lower()

@@ -246,6 +246,7 @@ def _agregar_ndx(engine, series, agora, limite):
     acoes_cik = {}
     acoes_ticker = {}
     falhas = 0
+    primeiro_erro = None
     for c in lista_ndx:
         cik = ciks.get(c["ticker"].upper())
         c["cik"] = cik
@@ -253,8 +254,9 @@ def _agregar_ndx(engine, series, agora, limite):
             continue
         try:
             documento = _edgar_empresa(engine, cik, True, agora)
-        except Exception:
+        except Exception as e:
             falhas += 1
+            primeiro_erro = primeiro_erro or _erro_legivel(e)
             continue
         trimestres[cik] = [
             (dt.date.fromisoformat(d), v, dt.date.fromisoformat(filed))
@@ -270,8 +272,9 @@ def _agregar_ndx(engine, series, agora, limite):
             continue
         try:
             documento = _edgar_empresa(engine, cik, False, agora)
-        except Exception:
+        except Exception as e:
             falhas += 1
+            primeiro_erro = primeiro_erro or _erro_legivel(e)
             continue
         acoes_hist = [(dt.date.fromisoformat(d), v)
                       for d, v in documento["acoes"]]
@@ -292,17 +295,18 @@ def _agregar_ndx(engine, series, agora, limite):
         lista_ndx, precos_crus, trimestres, acoes_cik, datas_mensais)
     obs = {"painel_ndx_lucro_ttm": lucro, "painel_ndx_mktcap": mktcap}
     extra = {"coberturas": coberturas, "acoes_por_ticker": acoes_ticker,
-             "falhas_edgar": falhas}
+             "falhas_edgar": falhas, "edgar_primeiro_erro": primeiro_erro,
+             "n_trimestres": len(trimestres), "n_acoes": len(acoes_ticker)}
     return obs, extra
 
 
 def _coletar_putcall(engine, limite):
-    """Put/Call diário + backfill incremental (≤300 pregões/rodada)."""
+    """Put/Call diário + backfill incremental (≤900 pregões/rodada)."""
     ultima = db_painel.max_data_serie(engine, "painel_putcall")
     inicio = (ultima + dt.timedelta(days=1)) if ultima else putcall.MIN_DATA
     datas = []
     d = inicio
-    while d <= limite and len(datas) < 300:
+    while d <= limite and len(datas) < 900:
         if CAL.eh_pregao(d):
             datas.append(d)
         d += dt.timedelta(days=1)
@@ -369,6 +373,8 @@ def _documentos_para_snapshot(engine, extra_ndx):
         "lista_ndx": listas.get("lista_ndx") or [],
         "acoes_por_ticker": extra_ndx.get("acoes_por_ticker") or {},
         "edgar_coberturas": extra_ndx.get("coberturas") or [],
+        "edgar_falhas": extra_ndx.get("falhas_edgar") or 0,
+        "edgar_primeiro_erro": extra_ndx.get("edgar_primeiro_erro"),
         "cripto": payload_de("cripto"),
     }
 

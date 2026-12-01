@@ -467,7 +467,13 @@ def montar_snapshot(series_por_chave, strip_zq, data_coleta, sondas=None,
         "detalhe": ("P/E = Σ valor de mercado / Σ lucro TTM das empresas "
                     "com dado EDGAR fresco; cobertura declarada. A âncora "
                     "externa da produção (P/E oficial do índice) não é "
-                    "replicada — a cobertura faz esse papel."),
+                    "replicada — a cobertura faz esse papel."
+                    + (f" Coleta EDGAR desta rodada: "
+                       f"{documentos.get('edgar_falhas', 0)} falhas"
+                       + (f" (primeira: {documentos.get('edgar_primeiro_erro')})"
+                          if documentos.get("edgar_primeiro_erro") else "")
+                       + "."
+                       if documentos.get("edgar_falhas") else "")),
     }
     lucro_ndx = S.ate(series.get("ndx_lucro_ttm", []), ref)
     lucros_ndx = None

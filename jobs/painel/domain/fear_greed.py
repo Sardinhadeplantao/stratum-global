@@ -73,17 +73,18 @@ def _junk(hy_oas, ref):
 def putcall_componente(putcall_serie, ref):
     """Componente Put/Call: percentil invertido quando há histórico.
 
-    Com ≥252 observações acumuladas: 100 − percentil expansivo (a
-    leitura da produção: 0,89 → 59,2 é compatível com percentil ~41).
-    Sem histórico: aproximação linear declarada entre 0,55 (100) e
-    1,45 (0) — marcada no bloco como aproximação até o histórico
-    acumulado bastar.
+    Com ≥504 observações acumuladas (~2 anos): 100 − percentil
+    expansivo (a leitura da produção: 0,89 → 59,2 é compatível com
+    percentil ~41 numa janela de ~5 anos; com o histórico completo
+    2019+ o componente é 50,8 — divergência declarada). Sem histórico
+    bastante: aproximação linear declarada entre 0,55 (100) e 1,45 (0)
+    — marcada no bloco até o backfill completar (900 pregões/rodada).
     """
     s = S.ate(putcall_serie, ref)
     if not s:
         return None, None
     atual = s[-1][1]
-    if len(s) >= S.MIN_OBS_PERCENTIL:
+    if len(s) >= 504:
         p = S.percentil_expansivo([v for _, v in s])
         return 100.0 - p, "percentil histórico invertido"
     valor = 100.0 * (1.45 - atual) / (1.45 - 0.55)

@@ -102,6 +102,8 @@ jobs:
               f"refDate: {p['meta']['refDate']}",
               f"NDX P/E: {bandas.get('pe_atual')} piso {bandas.get('piso_preco')} típico {bandas.get('tipico_preco')} teto {bandas.get('teto_preco')}",
               f"NDX cobertura: {estado.get('cobertura_pct')}% n={estado.get('n_cobertos')} estado={estado.get('estado')}",
+              f"NDX detalhe: {estado.get('detalhe')}",
+              f"LIQN ferramentas: {liqn.get('ferramentas_usadas')}",
               f"NDX lucro TTM bi: {(v2.get('ndx_lucros') or {}).get('ttm_bi')}",
               f"LIQN regime: {liqn.get('regime')} recessão {liqn.get('recessao_pct')} trading_date {liqn.get('trading_date')} estado {liqn.get('estado')}",
               f"Fear&Greed: {fg.get('valor')} {fg.get('rotulo')}",

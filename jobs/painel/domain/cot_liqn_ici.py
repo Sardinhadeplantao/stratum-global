@@ -112,47 +112,72 @@ def _numero(valor):
 
 
 def bloco_liqn(documento, coletado_em):
-    """Extrai regime/recessão/rotação do documento LIQN (defensivo)."""
+    """Extrai regime/recessão/rotação do documento LIQN (envelopes MCP).
+
+    Formatos verificados ao vivo em 01/12/2026:
+    - get_macro_regime: result.implied_regime.name (+confidence),
+      result.all_regimes[] (confiança por regime — recessão =
+      confiança do regime "recession"), data_state.native.trading_date
+      e data_state.state (fresh/stale...).
+    - get_factor_rotation: result.quadrant_counts[] + factor_count.
+    A busca recursiva antiga fica como reserva para formatos novos.
+    """
     if not documento:
         return None
     respostas = documento.get("respostas") or {}
-    regime_dados = (respostas.get("regime") or {}).get("dados")
-    recessao_dados = (respostas.get("recessao") or {}).get("dados")
-    rotacao_dados = (respostas.get("rotacao") or {}).get("dados")
-    exposicao_dados = (respostas.get("exposicao") or {}).get("dados")
 
-    regime = _buscar(regime_dados, ("regime", "regime_name", "nome_regime",
-                                    "market_regime"))
-    if isinstance(regime, dict):
-        regime = _buscar(regime, ("name", "nome", "label"))
-    recessao_pct = _numero(_buscar(
-        recessao_dados, ("recession_probability", "recessao_pct",
-                         "probability", "probabilidade", "recession")))
-    if recessao_pct is not None and recessao_pct <= 1.0:
-        recessao_pct = recessao_pct * 100.0
-    trading_date = _buscar(
-        documento, ("trading_date", "data_state_date", "as_of", "date"))
-    data_state = _buscar(documento, ("data_state", "stale", "is_stale"))
-    fatores = _buscar(rotacao_dados, ("factors", "fatores", "ranking",
-                                      "ranked_factors"))
+    def resultado_de(chave):
+        dados = (respostas.get(chave) or {}).get("dados") or {}
+        if isinstance(dados, dict) and isinstance(dados.get("result"), dict):
+            return dados["result"], dados
+        return (dados if isinstance(dados, dict) else {}), dados
+
+    regime_res, regime_env = resultado_de("regime")
+    implicito = regime_res.get("implied_regime") or {}
+    regime = implicito.get("name") if isinstance(implicito, dict) else None
+    confianca = implicito.get("confidence") if isinstance(implicito, dict) else None
+    recessao_pct = None
+    for r in regime_res.get("all_regimes") or []:
+        if isinstance(r, dict) and r.get("id") == "recession":
+            recessao_pct = _numero(r.get("confidence"))
+    if regime is None:
+        regime = _buscar(regime_res, ("regime", "regime_name",
+                                      "market_regime", "name"))
+        if isinstance(regime, dict):
+            regime = _buscar(regime, ("name", "nome", "label"))
+    if recessao_pct is None:
+        recessao_pct = _numero(_buscar(
+            regime_res, ("recession_probability", "recessao_pct",
+                         "probability", "probabilidade")))
+        if recessao_pct is not None and recessao_pct <= 1.0:
+            recessao_pct = recessao_pct * 100.0
+    data_state = (regime_env.get("data_state") or {}) \
+        if isinstance(regime_env, dict) else {}
+    nativo = data_state.get("native") or {}
+    trading_date = (nativo.get("trading_date")
+                    or (regime_res.get("metadata") or {}).get("trading_date")
+                    or _buscar(documento, ("trading_date", "as_of", "date")))
+    estado_fonte = data_state.get("state")
+    rotacao_res, _ = resultado_de("rotacao")
     rotacao_texto = None
-    if isinstance(fatores, list) and fatores:
-        def nome_fator(f):
-            if isinstance(f, dict):
-                return f.get("name") or f.get("factor") or f.get("nome")
-            return str(f)
-        rotacao_texto = f"{len(fatores)} fatores ranqueados"
-    elif isinstance(rotacao_dados, dict) and rotacao_dados.get("texto"):
-        rotacao_texto = rotacao_dados["texto"][:200]
+    quadrantes = rotacao_res.get("quadrant_counts") or []
+    if quadrantes:
+        rotulos = {"leaders": "líderes", "fading": "perdendo força",
+                   "recovering": "recuperando", "laggards": "lanterna"}
+        partes = [f"{q.get('count')} {rotulos.get(q.get('quadrant'), q.get('quadrant'))}"
+                  for q in quadrantes if isinstance(q, dict)]
+        total = rotacao_res.get("factor_count")
+        rotacao_texto = " · ".join(partes) + (f" ({total} fatores)" if total else "")
+    fatores = rotacao_res.get("factors")
     return {
         "regime": regime if isinstance(regime, str) else None,
+        "regime_confianca": S.arred(_numero(confianca), 0),
         "recessao_pct": S.arred(recessao_pct, 1),
-        "trading_date": (str(trading_date)[:10]
-                         if trading_date else None),
-        "data_state": data_state if isinstance(data_state, str) else None,
+        "trading_date": (str(trading_date)[:10] if trading_date else None),
+        "data_state": estado_fonte if isinstance(estado_fonte, str) else None,
         "fatores": fatores if isinstance(fatores, list) else None,
         "rotacao": rotacao_texto,
-        "exposicao": exposicao_dados if isinstance(exposicao_dados, dict) else None,
+        "exposicao": None,
         "coletado_em": coletado_em.isoformat() if coletado_em else None,
         "ferramentas_usadas": documento.get("ferramentas_usadas"),
         "fonte": "LIQN.ai (MCP) — modelo de fatores",

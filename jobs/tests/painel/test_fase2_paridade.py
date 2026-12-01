@@ -378,18 +378,23 @@ def test_ici_bloqueado_e_manual():
 
 
 def test_liqn_extrator():
-    doc = {"ferramentas_usadas": {"regime": "get_regime"},
+    """Envelopes reais do MCP colhidos em 01/12/2026 (trading_date
+    2026-11-30): regime implícito AI / Tech Momentum (53), recessão =
+    confiança do regime recession em all_regimes (2)."""
+    regime = json.load(open("tests/painel/fixtures/fase2/liqn_regime.json"))
+    rotacao = json.load(open("tests/painel/fixtures/fase2/liqn_rotacao.json"))
+    doc = {"ferramentas_usadas": {"regime": "get_macro_regime",
+                                  "rotacao": "get_factor_rotation"},
            "respostas": {
-               "regime": {"tool": "get_regime",
-                          "dados": {"regime": "Risk-On Rally",
-                                    "trading_date": "2026-11-27",
-                                    "data_state": "stale"}},
-               "recessao": {"tool": "get_recession",
-                            "dados": {"recession_probability": 0.01}}}}
+               "regime": {"tool": "get_macro_regime", "dados": regime},
+               "rotacao": {"tool": "get_factor_rotation", "dados": rotacao}}}
     bloco = CLI.bloco_liqn(doc, dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc))
-    assert bloco["regime"] == "Risk-On Rally"
-    assert bloco["recessao_pct"] == 1.0
-    assert bloco["trading_date"] == "2026-11-27"
+    assert bloco["regime"] == "AI / Tech Momentum"
+    assert bloco["regime_confianca"] == 53
+    assert bloco["recessao_pct"] == 2.0
+    assert bloco["trading_date"] == "2026-11-30"
+    assert bloco["data_state"] == "fresh"
+    assert "líderes" in bloco["rotacao"]
 
 
 # ------------------------------------------------------- snapshot completo
