@@ -96,10 +96,16 @@ jobs:
               print("::error title=Conferência da rodada::painel.json não foi gerado nesta rodada")
               if os.path.exists(erro):
                   texto = open(erro, encoding="utf-8").read()
-                  # 40 linhas: com 15, a linha da exceção (a que diz a
-                  # causa) ficava fora da anotação (falha de 01/12/2026,
-                  # conexão do pooler derrubada no meio da rodada).
-                  for linha in texto.strip().splitlines()[-40:]:
+                  linhas_erro = texto.strip().splitlines()
+                  # O GitHub guarda só ~10 anotações por passo: a causa
+                  # (linha da exceção) vai PRIMEIRO, depois o rabo do
+                  # traceback. Com só o rabo, a linha que nomeia o erro
+                  # ficava fora (falhas de 01/12/2026 23h51–23h59).
+                  causas = [l for l in linhas_erro
+                            if "Error" in l or "error" in l.lower()]
+                  for linha in causas[-3:]:
+                      print(f"::error title=Causa da falha::{linha}")
+                  for linha in linhas_erro[-8:]:
                       print(f"::error title=Rodada do painel falhou::{linha}")
                   resumo = os.environ.get("GITHUB_STEP_SUMMARY")
                   if resumo:

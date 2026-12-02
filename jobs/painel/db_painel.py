@@ -166,15 +166,32 @@ def _tentar_db(operacao, tentativas=3, espera=5):
 
 def garantir_fontes_e_series(engine, series_extra=()):
     """Garante as fontes e séries do painel no banco (ids painel_*)."""
-    return _tentar_db(lambda: _garantir_fontes_e_series(engine, series_extra))
+    _garantir_fontes_e_series(engine, series_extra)
 
 
 def _garantir_fontes_e_series(engine, series_extra=()):
+    # Transações curtas (uma por fonte, séries em lotes de 50): uma
+    # transação única com 200+ upserts morria inteira quando o pooler
+    # derrubava a conexão ou um lock do robô segurava a linha
+    # (falhas de 01/12/2026 23h51–23h59). Lote curto + retry = a
+    # rodada sobrevive ao soluço.
+    for f in FONTES_PAINEL:
+        _tentar_db(lambda f=f: _upsert_um(engine, db.fonte,
+                                          {**f, "ativa": False}))
+    todas = FONTES.SERIES + FONTES.SERIES_SHILLER + list(series_extra)
+    for i in range(0, len(todas), 50):
+        lote = todas[i:i + 50]
+        _tentar_db(lambda lote=lote: _upsert_lote_series(engine, lote))
+
+
+def _upsert_um(engine, tabela, linha):
     with engine.begin() as c:
-        for f in FONTES_PAINEL:
-            _upsert_escopado(c, db.fonte, {**f, "ativa": False})
-        todas = FONTES.SERIES + FONTES.SERIES_SHILLER + list(series_extra)
-        for s in todas:
+        _upsert_escopado(c, tabela, linha)
+
+
+def _upsert_lote_series(engine, lote):
+    with engine.begin() as c:
+        for s in lote:
             _upsert_escopado(c, db.serie, {
                 "id": s["id"],
                 "fonte_id": FONTE_POR_FONTE[s["fonte"]],
