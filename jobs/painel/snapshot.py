@@ -432,7 +432,7 @@ def montar_snapshot(series_por_chave, strip_zq, data_coleta, sondas=None,
                     item["mktcap_bi"] = round(caps_yahoo[item["t"]] / 1e9, 2)
             if fonte_pesos is None and any(
                     item.get("mktcap_bi") for item in mapa):
-                fonte_pesos = "valor de mercado (Yahoo Finance)"
+                fonte_pesos = "Yahoo Finance (marketCap)"
                 data_pesos = documentos.get("mktcap_data")
         internos["mapa_pesos"] = {
             "fonte": fonte_pesos, "data": data_pesos,

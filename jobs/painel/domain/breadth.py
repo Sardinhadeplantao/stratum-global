@@ -279,4 +279,4 @@ def peso_tech_por_caps(constituintes, caps, ref):
             "tech_usd_tri": S.arred(tech / 1e12, 2),
             "total_usd_tri": S.arred(total / 1e12, 2),
             "n_com_cik": n, "data": ref.isoformat(),
-            "fonte": "valor de mercado (Yahoo Finance)"}
+            "fonte": "Yahoo Finance (marketCap)"}
