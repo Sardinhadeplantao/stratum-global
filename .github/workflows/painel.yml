@@ -87,9 +87,37 @@ jobs:
       # de produção de 01/12/2026 ficou sem diagnóstico público.
       - name: Conferência da rodada (números-chave)
         if: always()
+        env:
+          SUPABASE_SENHA: ${{ github.ref == 'refs/heads/main' && secrets.SUPABASE_SENHA || '' }}
+          SUPABASE_HOST: aws-0-us-east-2.pooler.supabase.com
+          SUPABASE_USUARIO: postgres.ojtlxyfrcahhoifrcqbc
         run: |
           python3 - <<'PY'
           import json, os
+          # Diagnóstico do banco (só leitura): as rodadas de 01/12/2026
+          # 23h51+ falharam com ReadOnlySqlTransaction — o Supabase põe
+          # o projeto em somente-leitura ao estourar o armazenamento.
+          # Tamanho total e maiores tabelas dizem se é isso.
+          if os.environ.get("SUPABASE_SENHA"):
+              try:
+                  import psycopg
+                  from urllib.parse import quote
+                  url = (f"postgresql://{os.environ['SUPABASE_USUARIO']}:"
+                         f"{quote(os.environ['SUPABASE_SENHA'], safe='')}@"
+                         f"{os.environ['SUPABASE_HOST']}:5432/postgres")
+                  with psycopg.connect(url, connect_timeout=20) as cx:
+                      with cx.cursor() as cur:
+                          cur.execute("SELECT pg_size_pretty(pg_database_size(current_database())), current_setting('default_transaction_read_only'), pg_is_in_recovery()")
+                          total, ro, rec = cur.fetchone()
+                          print(f"::notice title=Banco::tamanho {total} · read_only={ro} · em_recovery={rec}")
+                          cur.execute("""
+                              SELECT relname, pg_size_pretty(pg_total_relation_size(relid)), n_live_tup
+                              FROM pg_stat_user_tables
+                              ORDER BY pg_total_relation_size(relid) DESC LIMIT 12""")
+                          for nome, tam, n in cur.fetchall():
+                              print(f"::notice title=Banco::{nome}: {tam} · ~{n} linhas")
+              except Exception as e:
+                  print(f"::warning title=Banco::diagnóstico falhou: {type(e).__name__}: {str(e)[:200]}")
           caminho = "web/public/dados/painel.json"
           erro = "web/public/dados/rodada-erro.txt"
           if not os.path.exists(caminho):
