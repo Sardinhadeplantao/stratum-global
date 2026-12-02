@@ -546,3 +546,29 @@ def test_mapa_caps_multiclasse_rateados_por_cik(series, registro_shiller,
     assert caps == {"AAA": 1500.0, "BBB": 1000.0, "CCC": 1500.0}
     # tech = AAA+CCC rateados = 3 tri de 4 tri
     assert snap["internos"]["peso_tech"]["pct"] == pytest.approx(75.0)
+
+
+def test_tentar_db_repete_em_falha_transitoria(monkeypatch):
+    """Conexão derrubada pelo pooler no meio do garantir não mata a
+    rodada: a transação idempotente é repetida (01/12/2026, 23h51)."""
+    from sqlalchemy.exc import OperationalError
+
+    from painel import db_painel
+
+    monkeypatch.setattr(db_painel.time, "sleep", lambda s: None)
+    tentativas = {"n": 0}
+
+    def instavel():
+        tentativas["n"] += 1
+        if tentativas["n"] < 3:
+            raise OperationalError("SELECT 1", {}, Exception("conexão caiu"))
+        return "ok"
+
+    assert db_painel._tentar_db(instavel) == "ok"
+    assert tentativas["n"] == 3
+
+    def sempre_falha():
+        raise OperationalError("SELECT 1", {}, Exception("conexão caiu"))
+
+    with pytest.raises(OperationalError):
+        db_painel._tentar_db(sempre_falha, tentativas=2)

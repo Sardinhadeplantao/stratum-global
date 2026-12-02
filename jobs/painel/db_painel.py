@@ -15,6 +15,7 @@ Decisões de convivência (decisão 0019):
 """
 import datetime as dt
 import json
+import time
 
 from sqlalchemy import select
 
@@ -142,8 +143,33 @@ def _upsert_escopado(conexao, tabela, linha):
         index_elements=["id"], set_=atualizaveis))
 
 
+def _tentar_db(operacao, tentativas=3, espera=5):
+    """Repete uma operação de banco em falha transitória de conexão.
+
+    O pooler do Supabase derruba conexões sob concorrência com o robô
+    de 15 min: as rodadas de 01/12/2026 23h51 e 23h56 (BRT) morreram
+    em `garantir_fontes_e_series` com a conexão invalidada no meio da
+    transação (SQLAlchemy 2j85). Os upserts daqui são idempotentes —
+    repetir a transação é seguro.
+    """
+    from sqlalchemy.exc import OperationalError
+
+    ultimo = None
+    for i in range(tentativas):
+        try:
+            return operacao()
+        except OperationalError as e:
+            ultimo = e
+            time.sleep(espera * (i + 1))
+    raise ultimo
+
+
 def garantir_fontes_e_series(engine, series_extra=()):
     """Garante as fontes e séries do painel no banco (ids painel_*)."""
+    return _tentar_db(lambda: _garantir_fontes_e_series(engine, series_extra))
+
+
+def _garantir_fontes_e_series(engine, series_extra=()):
     with engine.begin() as c:
         for f in FONTES_PAINEL:
             _upsert_escopado(c, db.fonte, {**f, "ativa": False})
